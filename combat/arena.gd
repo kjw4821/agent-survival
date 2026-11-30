@@ -1,12 +1,17 @@
 extends Node2D
 
+const Lineup = preload("res://combat/companion_lineup.gd")
 const PlayerBody = preload("res://combat/player.gd")
 const EnemyBody = preload("res://combat/enemy.gd")
+const TestCompanion = preload("res://combat/test_companion.gd")
 const ENEMY_SCENE := preload("res://combat/enemy.tscn")
+const TEST_COMPANION_SCENE := preload("res://combat/test_companion.tscn")
 const ARENA_SIZE := Vector2(960, 600)
 
 @export var run_duration := 60.0
 @export var spawn_interval := 0.85
+var companion_roster: Dictionary = {}
+var companion_lineup: Array[String] = []
 
 @onready var player: PlayerBody = $Player
 @onready var enemies: Node2D = $Enemies
@@ -26,10 +31,23 @@ func _ready() -> void:
 	player.weapon.projectiles = $Projectiles
 	player.defeated.connect(_finish.bind(false))
 	back_to_briefing.pressed.connect(_return_to_briefing)
+	_spawn_companions()
 	_spawn_enemy()
 	_spawn_enemy()
 	spawn_cooldown = spawn_interval
 	_update_hud()
+
+
+func _spawn_companions() -> void:
+	if not Lineup.can_deploy(companion_roster, companion_lineup):
+		push_error("Invalid companion lineup")
+		return
+	for slot in companion_lineup.size():
+		var companion := TEST_COMPANION_SCENE.instantiate() as TestCompanion
+		companion.start_angle_degrees = Lineup.slot_angle_degrees(slot, companion_lineup.size())
+		companion.enemies = enemies
+		player.add_child(companion)
+		companion.weapon.projectiles = $Projectiles
 
 
 func _physics_process(delta: float) -> void:

@@ -26,32 +26,63 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Content" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(320, 0)
+custom_minimum_size = Vector2(564, 0)
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 6
 
 [node name="Title" type="Label" parent="Center/Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.73, 0.89, 0.94, 1)
 theme_override_font_sizes/font_size = 38
-text = "Deployment Briefing"
+text = "출전 준비"
 horizontal_alignment = 1
 
 [node name="Loadout" type="Label" parent="Center/Content"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Primary weapon   Machine Gun\nSquad   Solo deployment"
+text = "주무기   기관총"
 horizontal_alignment = 1
 
-[node name="Deploy" type="Button" parent="Center/Content"]
-custom_minimum_size = Vector2(0, 48)
+[node name="Budget" type="Label" parent="Center/Content"]
 layout_mode = 2
-text = "Deploy"
+horizontal_alignment = 1
+
+[node name="Selected" type="HBoxContainer" parent="Center/Content"]
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="Preview" type="Control" parent="Center/Content"]
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ReserveHeading" type="Label" parent="Center/Content"]
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="Reserve" type="HBoxContainer" parent="Center/Content"]
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="DebugRoster" type="CheckButton" parent="Center/Content"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+text = "테스트 동료 표시"
+
+[node name="Deploy" type="Button" parent="Center/Content"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "출전"
 
 [node name="Back" type="Button" parent="Center/Content"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "Main Menu"
+text = "메인 메뉴"
 
 [connection signal="pressed" from="Center/Content/Deploy" to="." method="_deploy"]
 [connection signal="pressed" from="Center/Content/Back" to="." method="_back_to_menu"]

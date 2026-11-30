@@ -1,5 +1,6 @@
 extends Node2D
 
+const RunState = preload("res://combat/run_state.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
 const PlayerBody = preload("res://combat/player.gd")
 const EnemyBody = preload("res://combat/enemy.gd")
@@ -8,10 +9,10 @@ const ENEMY_SCENE := preload("res://combat/enemy.tscn")
 const TEST_COMPANION_SCENE := preload("res://combat/test_companion.tscn")
 const ARENA_SIZE := Vector2(960, 600)
 
-@export var run_duration := 60.0
+@export var stage_duration := 30.0
 @export var spawn_interval := 0.85
-var companion_roster: Dictionary = {}
-var companion_lineup: Array[String] = []
+
+var run := RunState.new()
 
 @onready var player: PlayerBody = $Player
 @onready var enemies: Node2D = $Enemies
@@ -28,6 +29,11 @@ var finished := false
 
 
 func _ready() -> void:
+	if run.health >= 0:
+		player.max_health = run.max_health
+		player.health = run.health
+	player.speed *= run.move_speed_multiplier
+	player.weapon.damage_multiplier = run.attack_multiplier
 	player.weapon.projectiles = $Projectiles
 	player.defeated.connect(_finish.bind(false))
 	back_to_briefing.pressed.connect(_return_to_briefing)
@@ -39,23 +45,24 @@ func _ready() -> void:
 
 
 func _spawn_companions() -> void:
-	if not Lineup.can_deploy(companion_roster, companion_lineup):
+	if not Lineup.can_deploy(run.roster, run.lineup):
 		push_error("Invalid companion lineup")
 		return
-	for slot in companion_lineup.size():
+	for slot in run.lineup.size():
 		var companion := TEST_COMPANION_SCENE.instantiate() as TestCompanion
-		companion.start_angle_degrees = Lineup.slot_angle_degrees(slot, companion_lineup.size())
+		companion.start_angle_degrees = Lineup.slot_angle_degrees(slot, run.lineup.size())
 		companion.enemies = enemies
 		player.add_child(companion)
 		companion.weapon.projectiles = $Projectiles
+		companion.weapon.damage_multiplier = run.attack_multiplier
 
 
 func _physics_process(delta: float) -> void:
 	if finished:
 		return
-	elapsed = minf(elapsed + delta, run_duration)
+	elapsed = minf(elapsed + delta, stage_duration)
 	_update_hud()
-	if elapsed >= run_duration:
+	if elapsed >= stage_duration:
 		_finish(true)
 		return
 	spawn_cooldown -= delta
@@ -94,21 +101,43 @@ func _count_kill() -> void:
 
 
 func _update_hud() -> void:
-	status.text = "HP %d / %d     Time %02ds     Kills %d" % [
-		player.health, player.max_health, ceili(run_duration - elapsed), kills
+	status.text = "%d막 %d스테이지     HP %d / %d     남은 시간 %02d초     처치 %d" % [
+		RunState.ACT, run.stage, player.health, player.max_health,
+		ceili(stage_duration - elapsed), run.kills + kills
 	]
 
 
 func _finish(survived: bool) -> void:
+	if finished:
+		return
 	finished = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	enemies.process_mode = Node.PROCESS_MODE_DISABLED
 	$Projectiles.process_mode = Node.PROCESS_MODE_DISABLED
 	_update_hud()
-	var outcome := "Run cleared" if survived else "Defeated"
-	summary.text = "%s\n%.1fs survived   ·   %d kills" % [outcome, elapsed, kills]
+	run.health = player.health
+	run.max_health = player.max_health
+	run.elapsed += elapsed
+	run.kills += kills
+	if survived and run.stage < RunState.STAGE_COUNT and _open_rest():
+		return
+	var outcome := "시범 구간 완료" if survived else "패배"
+	summary.text = "%s\n%d막 %d스테이지 · %.1f초 생존 · %d기 처치" % [
+		outcome, RunState.ACT, run.stage, run.elapsed, run.kills
+	]
 	result.show()
 	back_to_briefing.grab_focus()
+
+
+func _open_rest() -> bool:
+	var scene := load("res://ui/briefing.tscn") as PackedScene
+	var rest = scene.instantiate()
+	rest.run = run
+	var error := get_tree().change_scene_to_node(rest)
+	if error != OK:
+		rest.free()
+		push_error("Could not open the rest screen: %s" % error_string(error))
+	return error == OK
 
 
 func _return_to_briefing() -> void:

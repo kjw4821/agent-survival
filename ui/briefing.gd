@@ -1,5 +1,6 @@
 extends Control
 
+const RunState = preload("res://combat/run_state.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
 const Arena = preload("res://combat/arena.gd")
 const ARENA_SCENE := preload("res://combat/arena.tscn")
@@ -12,6 +13,8 @@ const TILE_SIZE := Vector2(152, 88)
 @onready var preview: Control = $Center/Content/Preview
 @onready var debug_toggle: CheckButton = $Center/Content/DebugRoster
 
+var run: RunState
+var reward_selected := false
 var roster := {}
 var selected: Array[String] = []
 var tiles: Dictionary = {}
@@ -20,14 +23,52 @@ var moving_button: Button
 
 
 func _ready() -> void:
-	debug_toggle.visible = OS.is_debug_build()
+	debug_toggle.visible = OS.is_debug_build() and run == null
 	debug_toggle.toggled.connect(_set_test_roster)
 	preview.draw.connect(_draw_preview)
-	_refresh_lineup()
+	if run == null:
+		_refresh_lineup()
+		$Center/Content/Deploy.grab_focus()
+		return
+
+	roster = run.roster.duplicate()
+	selected = run.lineup.duplicate()
+	_build_tiles()
+	$Center/Content/Title.text = "휴식 · 동료 편성"
+	$Center/Content/Back.hide()
+	var deploy: Button = $Center/Content/Deploy
+	deploy.text = "%d막 %d스테이지 출전" % [RunState.ACT, run.stage + 1]
+	deploy.size_flags_horizontal = Control.SIZE_SHRINK_END
+	deploy.custom_minimum_size.x = 200.0
+	$Center.hide()
+	$Rest.show()
+	$Rest/Content/Heading.text = "%d막 %d스테이지 클리어" % [RunState.ACT, run.stage]
+	var heal: Button = $Rest/Content/Cards/Heal
+	heal.text = "체력 회복\n최대 체력의 %d%% 회복" % roundi(RunState.HEAL_FRACTION * 100)
+	var attack: Button = $Rest/Content/Cards/Attack
+	attack.text = "범용 공격력 +%d%%\n플레이어 및 동료 공격력 증가" % roundi(RunState.STAT_BONUS * 100)
+	var move_speed: Button = $Rest/Content/Cards/MoveSpeed
+	move_speed.text = "이동속도 +%d%%\n플레이어 이동속도 증가" % roundi(RunState.STAT_BONUS * 100)
+	heal.pressed.connect(_choose_reward.bind(RunState.Reward.HEAL, "체력 회복"))
+	attack.pressed.connect(_choose_reward.bind(RunState.Reward.ATTACK, "범용 공격력 증가"))
+	move_speed.pressed.connect(_choose_reward.bind(RunState.Reward.MOVE_SPEED, "이동속도 증가"))
+	heal.grab_focus()
+
+
+func _choose_reward(reward: RunState.Reward, reward_name: String) -> void:
+	if run == null or reward_selected:
+		return
+	reward_selected = true
+	run.apply_reward(reward)
+	$Center/Content/Loadout.text = "%s 선택 · 체력 %d / %d" % [reward_name, run.health, run.max_health]
+	$Rest.hide()
+	$Center.show()
 	$Center/Content/Deploy.grab_focus()
 
 
 func _set_test_roster(enabled: bool) -> void:
+	if run != null:
+		return
 	_stop_move()
 	for tile: Control in tiles.values():
 		tile.get_parent().remove_child(tile)
@@ -35,6 +76,11 @@ func _set_test_roster(enabled: bool) -> void:
 	tiles.clear()
 	selected.clear()
 	roster = Lineup.DEBUG_ROSTER if enabled else {}
+	_build_tiles()
+
+
+func _build_tiles() -> void:
+
 	for companion_id: String in roster:
 		var tile := Control.new()
 		tile.custom_minimum_size = TILE_SIZE
@@ -46,6 +92,8 @@ func _set_test_roster(enabled: bool) -> void:
 		tile.add_child(button)
 		reserve_row.add_child(tile)
 		tiles[companion_id] = tile
+	for companion_id in selected:
+		tiles[companion_id].reparent(selected_row, false)
 	_refresh_lineup()
 
 
@@ -140,15 +188,22 @@ func _draw_preview() -> void:
 
 
 func _deploy() -> void:
+	if run != null and not reward_selected:
+		return
 	if not Lineup.can_deploy(roster, selected):
 		return
 	var arena := ARENA_SCENE.instantiate() as Arena
-	arena.companion_roster = roster.duplicate()
-	arena.companion_lineup = selected.duplicate()
+	if run != null:
+		arena.run = run
 	var error := get_tree().change_scene_to_node(arena)
 	if error != OK:
 		arena.free()
 		push_error("Could not open the arena: %s" % error_string(error))
+		return
+	arena.run.roster = roster.duplicate()
+	arena.run.lineup = selected.duplicate()
+	if run != null:
+		arena.run.stage += 1
 
 
 func _back_to_menu() -> void:

@@ -7,7 +7,7 @@ const PlayerBody = preload("res://combat/player.gd")
 var target: PlayerBody
 var speed := 108.0
 var radius := 12.0
-var health := 20
+var health := 20.0
 var contact_damage := 10
 var color := Color("#ff8779")
 
@@ -17,7 +17,7 @@ func configure(is_runner: bool, player: PlayerBody) -> void:
 	if not is_runner:
 		speed = 65.0
 		radius = 20.0
-		health = 60
+		health = 60.0
 		contact_damage = 20
 		color = Color("#bd9cf5")
 	var shape := CircleShape2D.new()
@@ -35,11 +35,11 @@ func _physics_process(delta: float) -> void:
 		target.take_damage(contact_damage)
 
 
-func take_damage(amount: int) -> void:
-	if health <= 0:
+func take_damage(amount: float) -> void:
+	if health <= 0.000001:
 		return
 	health -= amount
-	if health <= 0:
+	if health <= 0.000001:
 		defeated.emit()
 		queue_free()
 

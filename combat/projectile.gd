@@ -4,7 +4,7 @@ extends CharacterBody2D
 @export var lifetime := 0.65
 
 var direction := Vector2.RIGHT
-var damage := 0
+var damage := 0.0
 
 
 func _physics_process(delta: float) -> void:

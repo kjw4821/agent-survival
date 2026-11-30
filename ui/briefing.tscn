@@ -84,5 +84,43 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "메인 메뉴"
 
+[node name="Rest" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Content" type="VBoxContainer" parent="Rest"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Heading" type="Label" parent="Rest/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.73, 0.89, 0.94, 1)
+theme_override_font_sizes/font_size = 38
+horizontal_alignment = 1
+
+[node name="Instruction" type="Label" parent="Rest/Content"]
+layout_mode = 2
+text = "휴식 보상 1장 선택"
+horizontal_alignment = 1
+
+[node name="Cards" type="HBoxContainer" parent="Rest/Content"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heal" type="Button" parent="Rest/Content/Cards"]
+custom_minimum_size = Vector2(250, 124)
+layout_mode = 2
+
+[node name="Attack" type="Button" parent="Rest/Content/Cards"]
+custom_minimum_size = Vector2(250, 124)
+layout_mode = 2
+
+[node name="MoveSpeed" type="Button" parent="Rest/Content/Cards"]
+custom_minimum_size = Vector2(250, 124)
+layout_mode = 2
+
 [connection signal="pressed" from="Center/Content/Deploy" to="." method="_deploy"]
 [connection signal="pressed" from="Center/Content/Back" to="." method="_back_to_menu"]

@@ -8,6 +8,7 @@ const PROJECTILE_SCENE := preload("res://combat/projectile.tscn")
 
 var projectiles: Node2D
 var cooldown := 0.0
+var damage_multiplier := 1.0
 
 
 func _physics_process(delta: float) -> void:
@@ -19,7 +20,7 @@ func try_fire(direction: Vector2) -> void:
 		return
 	var projectile := PROJECTILE_SCENE.instantiate() as ProjectileBody
 	projectile.direction = direction.normalized()
-	projectile.damage = damage
+	projectile.damage = damage * damage_multiplier
 	projectile.position = projectiles.to_local(global_position)
 	projectiles.add_child(projectile)
 	cooldown = shot_interval

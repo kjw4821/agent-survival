@@ -1,0 +1,10 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://combat/weapon_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+damage = 40
+shot_interval = 2.0
+range_px = 480.0
+max_hits = 3

@@ -4,6 +4,23 @@ signal defeated
 
 const PlayerBody = preload("res://combat/player.gd")
 
+enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS }
+enum Phase { APPROACH, WARN, DASH, RECOVER }
+
+const DASH_TRIGGER := 180.0
+const DASH_SPEED := 420.0
+const DASH_TIME := 0.45
+const GUARD_SPEED := 100.0
+const GUARD_DEFENSE_SPEED := 65.0
+const GUARD_DEFENSE_TIME := 4.0
+const GUARD_DAMAGE_REDUCTION := 2.0
+
+var kind := Kind.RUNNER
+var phase := Phase.APPROACH
+var remaining := 0.0
+var heading := Vector2.RIGHT
+var hit := false
+var defense_remaining := 0.0
 var target: PlayerBody
 var speed := 108.0
 var radius := 12.0
@@ -12,38 +29,110 @@ var contact_damage := 10
 var color := Color("#ff8779")
 
 
-func configure(is_runner: bool, player: PlayerBody) -> void:
+func configure(enemy_kind: Kind, player: PlayerBody) -> void:
 	target = player
-	if not is_runner:
+	kind = enemy_kind
+	if kind == Kind.HEAVY:
 		speed = 65.0
 		radius = 20.0
 		health = 60.0
 		contact_damage = 20
 		color = Color("#bd9cf5")
+	elif kind == Kind.CHARGER:
+		speed = 90.0
+		radius = 14.0
+		health = 15.0
+		contact_damage = 15
+		color = Color("#ffba54")
+	elif kind == Kind.GUARD:
+		speed = GUARD_SPEED
+		radius = 24.0
+		health = 40.0
+		contact_damage = 10
+		color = Color("#368e83")
+	elif kind == Kind.BOSS:
+		speed = 80.0
+		radius = 32.0
+		health = 300.0
+		contact_damage = 25
+		color = Color("#e05f68")
 	var shape := CircleShape2D.new()
 	shape.radius = radius
 	$CollisionShape2D.shape = shape
 
 
 func _physics_process(delta: float) -> void:
+	if defense_remaining > 0.0:
+		defense_remaining = maxf(0.0, defense_remaining - delta)
+		if is_zero_approx(defense_remaining):
+			defense_remaining = 0.0
+			speed = GUARD_SPEED
+			queue_redraw()
 	var offset := target.global_position - global_position
 	var reach := radius + PlayerBody.BODY_RADIUS
 	var distance := offset.length()
+	if kind == Kind.CHARGER:
+		if phase != Phase.APPROACH:
+			_update_charge(delta, reach)
+			return
+		if distance <= DASH_TRIGGER and not get_tree().has_group("active_chargers"):
+			add_to_group("active_chargers")
+			heading = offset.normalized() if distance > 0.0 else Vector2.RIGHT
+			phase = Phase.WARN
+			remaining = 0.6
+			queue_redraw()
+			return
 	if distance > reach:
 		global_position += offset.normalized() * minf(distance - reach, speed * delta)
-	if distance <= reach + 0.5:
+	if kind != Kind.CHARGER and distance <= reach + 0.5:
 		target.take_damage(contact_damage)
+
+
+func _update_charge(delta: float, reach: float) -> void:
+	var step := minf(remaining, delta)
+	if phase == Phase.DASH:
+		var start := global_position
+		global_position += heading * DASH_SPEED * step
+		var along := clampf((target.global_position - start).dot(heading), 0.0, DASH_SPEED * step)
+		if not hit and (start + heading * along).distance_to(target.global_position) <= reach:
+			hit = true
+			target.take_damage(contact_damage)
+	remaining -= step
+	if remaining > 0.0:
+		return
+	match phase:
+		Phase.WARN:
+			phase = Phase.DASH
+			remaining = DASH_TIME
+			hit = false
+		Phase.DASH:
+			remove_from_group("active_chargers")
+			phase = Phase.RECOVER
+			remaining = 0.8
+		Phase.RECOVER:
+			phase = Phase.APPROACH
+	queue_redraw()
 
 
 func take_damage(amount: float) -> void:
 	if health <= 0.000001:
 		return
+	if defense_remaining > 0.0:
+		amount = maxf(1.0, amount - GUARD_DAMAGE_REDUCTION)
 	health -= amount
 	if health <= 0.000001:
 		defeated.emit()
 		queue_free()
+	elif kind == Kind.GUARD:
+		defense_remaining = GUARD_DEFENSE_TIME
+		speed = GUARD_DEFENSE_SPEED
+		queue_redraw()
 
 
 func _draw() -> void:
+	if phase == Phase.WARN:
+		draw_line(Vector2.ZERO, heading * DASH_SPEED * DASH_TIME, Color(1.0, 0.6, 0.22, 0.45), radius * 2.0)
 	draw_circle(Vector2.ZERO, radius, color, true, -1.0, true)
 	draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 24, Color("#524665"), 2.0, true)
+	if defense_remaining > 0.0:
+		draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 48, Color("#a5f3ce"), 3.0, true)

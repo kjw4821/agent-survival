@@ -5,14 +5,23 @@ extends CharacterBody2D
 
 var direction := Vector2.RIGHT
 var damage := 0.0
+var remaining_hits := 1
 
 
 func _physics_process(delta: float) -> void:
-	var collision := move_and_collide(direction * speed * minf(delta, lifetime))
-	if collision:
-		collision.get_collider().take_damage(damage)
-		queue_free()
-		return
+	var motion := direction * speed * minf(delta, lifetime)
+	while not motion.is_zero_approx():
+		var collision := move_and_collide(motion)
+		if collision == null:
+			break
+		var target = collision.get_collider()
+		target.take_damage(damage)
+		remaining_hits -= 1
+		if remaining_hits <= 0:
+			queue_free()
+			return
+		add_collision_exception_with(target)
+		motion = collision.get_remainder()
 	lifetime -= delta
 	if lifetime <= 0.0:
 		queue_free()

@@ -1,7 +1,9 @@
 extends RefCounted
 
+enum PrimaryWeapon { MACHINE_GUN, PISTOL, SHOTGUN, SNIPER }
+
 const ACT := 1
-const STAGE_COUNT := 2
+const BOSS_STAGE := 10
 const HEAL_FRACTION := 0.25
 const STAT_BONUS := 0.05
 
@@ -14,6 +16,7 @@ var attack_multiplier := 1.0
 var move_speed_multiplier := 1.0
 var elapsed := 0.0
 var kills := 0
+var primary_weapon := PrimaryWeapon.MACHINE_GUN
 var roster: Dictionary = {}
 var lineup: Array[String] = []
 

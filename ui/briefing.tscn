@@ -43,6 +43,10 @@ theme_override_font_sizes/font_size = 20
 text = "주무기   기관총"
 horizontal_alignment = 1
 
+[node name="PrimaryWeapon" type="OptionButton" parent="Center/Content"]
+layout_mode = 2
+size_flags_horizontal = 4
+
 [node name="Budget" type="Label" parent="Center/Content"]
 layout_mode = 2
 horizontal_alignment = 1

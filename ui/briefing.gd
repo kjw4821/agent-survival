@@ -12,6 +12,7 @@ const TILE_SIZE := Vector2(152, 88)
 @onready var reserve_heading: Label = $Center/Content/ReserveHeading
 @onready var preview: Control = $Center/Content/Preview
 @onready var debug_toggle: CheckButton = $Center/Content/DebugRoster
+@onready var primary_weapon: OptionButton = $Center/Content/PrimaryWeapon
 
 var run: RunState
 var reward_selected := false
@@ -27,17 +28,26 @@ func _ready() -> void:
 	debug_toggle.toggled.connect(_set_test_roster)
 	preview.draw.connect(_draw_preview)
 	if run == null:
+		$Center/Content/Loadout.text = "주무기"
+		primary_weapon.add_item("기관총", RunState.PrimaryWeapon.MACHINE_GUN)
+		primary_weapon.add_item("권총", RunState.PrimaryWeapon.PISTOL)
+		primary_weapon.add_item("샷건", RunState.PrimaryWeapon.SHOTGUN)
+		primary_weapon.add_item("저격총", RunState.PrimaryWeapon.SNIPER)
 		_refresh_lineup()
 		$Center/Content/Deploy.grab_focus()
 		return
 
+	primary_weapon.hide()
 	roster = run.roster.duplicate()
 	selected = run.lineup.duplicate()
 	_build_tiles()
 	$Center/Content/Title.text = "휴식 · 동료 편성"
 	$Center/Content/Back.hide()
 	var deploy: Button = $Center/Content/Deploy
-	deploy.text = "%d막 %d스테이지 출전" % [RunState.ACT, run.stage + 1]
+	if run.stage + 1 == RunState.BOSS_STAGE:
+		deploy.text = "%d막 보스전 출전" % RunState.ACT
+	else:
+		deploy.text = "%d막 %d스테이지 출전" % [RunState.ACT, run.stage + 1]
 	deploy.size_flags_horizontal = Control.SIZE_SHRINK_END
 	deploy.custom_minimum_size.x = 200.0
 	$Center.hide()
@@ -202,7 +212,9 @@ func _deploy() -> void:
 		return
 	arena.run.roster = roster.duplicate()
 	arena.run.lineup = selected.duplicate()
-	if run != null:
+	if run == null:
+		arena.run.primary_weapon = primary_weapon.get_selected_id() as RunState.PrimaryWeapon
+	else:
 		arena.run.stage += 1
 
 

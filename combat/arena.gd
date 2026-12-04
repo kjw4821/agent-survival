@@ -33,6 +33,8 @@ var manual_fire_log: ManualFireLog
 @onready var player: PlayerBody = $Player
 @onready var enemies: Node2D = $Enemies
 @onready var status: Label = $HUD/Status
+@onready var level_label: Label = $HUD/Experience/Level
+@onready var experience_bar: ProgressBar = $HUD/Experience/Progress
 @onready var result: ColorRect = $HUD/Result
 @onready var summary: Label = $HUD/Result/Content/Summary
 @onready var back_to_briefing: Button = $HUD/Result/Content/BackToBriefing
@@ -47,6 +49,7 @@ var boss_max_health := 0
 
 
 func _ready() -> void:
+	_update_experience_hud()
 	if run.health >= 0:
 		player.max_health = run.max_health
 		player.health = run.health
@@ -68,7 +71,7 @@ func _ready() -> void:
 	if run.stage == RunState.BOSS_STAGE:
 		boss = _add_enemy(EnemyBody.Kind.BOSS, BOSS_SPAWN)
 		boss_max_health = ceili(boss.health)
-		boss.defeated.connect(_finish.bind(true))
+		boss.defeated.connect(_on_boss_defeated)
 	else:
 		_spawn_enemy()
 		_spawn_enemy()
@@ -82,7 +85,8 @@ func _observe_manual_fire() -> void:
 		log.discard_pending()
 		return
 	var target: EnemyBody
-	var distance_squared := 0.0
+	var distance_squared := INF
+	var targets_in_range := 0
 	for child in enemies.get_children():
 		var enemy := child as EnemyBody
 		if enemy == null or enemy.health <= 0.0:
@@ -90,17 +94,16 @@ func _observe_manual_fire() -> void:
 		var candidate_distance := player.weapon.global_position.distance_squared_to(enemy.global_position)
 		if candidate_distance > log.range_px * log.range_px:
 			continue
-		if target != null:
-			log.discard_pending()
-			return
-		target = enemy
-		distance_squared = candidate_distance
+		targets_in_range += 1
+		if candidate_distance < distance_squared:
+			target = enemy
+			distance_squared = candidate_distance
 	if target == null:
 		log.discard_pending()
 		return
 	log.observe(
-		run.stage_number(), run.elapsed + elapsed, target.get_instance_id(),
-		EnemyBody.Kind.keys()[target.kind], sqrt(distance_squared), manual_fire_window
+		run.stage_number(), run.elapsed + elapsed, EnemyBody.Kind.keys()[target.kind],
+		sqrt(distance_squared), targets_in_range, manual_fire_window
 	)
 
 
@@ -149,7 +152,7 @@ func _record_manual_shot(direction: Vector2) -> void:
 
 
 func _spawn_companions() -> void:
-	if not Lineup.can_deploy(run.roster, run.lineup):
+	if not Lineup.can_deploy(run.roster, run.lineup, run.companion_budget()):
 		push_error("Invalid companion lineup")
 		return
 	var synergies := Lineup.active_synergies(run.roster, run.lineup)
@@ -252,7 +255,26 @@ func _spawn_position(edge: int) -> Vector2:
 
 
 func _count_kill() -> void:
+	if finished:
+		return
 	kills += 1
+	run.add_experience(1)
+	_update_experience_hud()
+
+
+func _on_boss_defeated() -> void:
+	if finished:
+		return
+	kills += 1
+	run.add_experience(5)
+	_update_experience_hud()
+	_finish(true)
+
+
+func _update_experience_hud() -> void:
+	level_label.text = "Lv. %d" % run.level
+	experience_bar.max_value = run.experience_to_next_level()
+	experience_bar.value = run.experience
 
 
 func _update_hud() -> void:
@@ -281,6 +303,9 @@ func _finish(survived: bool) -> void:
 	run.max_health = player.max_health
 	run.elapsed += elapsed
 	run.kills += kills
+	var learning_messages := PackedStringArray()
+	if not survived or run.stage == RunState.BOSS_STAGE:
+		learning_messages = _learn_from_act(survived)
 	if survived and (run.stage < RunState.BOSS_STAGE or run.act < RunState.ACT_COUNT):
 		if _open_rest():
 			return
@@ -292,30 +317,29 @@ func _finish(survived: bool) -> void:
 	summary.text = "%s\n%d막 %d스테이지 · %.1f초 생존 · %d기 처치" % [
 		outcome, run.act, run.stage, run.elapsed, run.kills
 	]
+	if not learning_messages.is_empty():
+		summary.text += "\n" + "\n".join(learning_messages)
+	result.show()
+	back_to_briefing.grab_focus()
+
+
+func _learn_from_act(survived: bool) -> PackedStringArray:
+	var messages := PackedStringArray()
 	var saved_weapons := PackedStringArray()
 	for log: ManualFireLog in run.manual_fire_logs.values():
 		if log.samples.is_empty() and log.target_choices.is_empty():
 			continue
-		var log_error := log.save(survived, manual_fire_window)
+		var log_error := log.save(survived, manual_fire_window, run.act)
 		if log_error == OK:
 			saved_weapons.append(log.weapon_id)
 		else:
 			push_warning("Could not save %s manual fire log: %s" % [log.weapon_id, error_string(log_error)])
-			summary.text += "\n%s 수동 발사 기록 저장 실패" % Lineup.WEAPONS[log.weapon_id]["name"]
-	result.show()
-	if not saved_weapons.is_empty():
-		back_to_briefing.disabled = true
-		var result_text := summary.text
-		summary.text += "\n동료 학습 기록 확인 중"
-		await get_tree().process_frame
-		await get_tree().process_frame
-		summary.text = result_text
-		for weapon_id in saved_weapons:
-			var learning_result := Learning.learn(weapon_id, manual_fire_window)
-			if not learning_result.is_empty():
-				summary.text += "\n" + learning_result
-		back_to_briefing.disabled = false
-	back_to_briefing.grab_focus()
+			messages.append("%s 수동 발사 기록 저장 실패" % Lineup.WEAPONS[log.weapon_id]["name"])
+	for weapon_id in saved_weapons:
+		var learning_result := Learning.learn(weapon_id, manual_fire_window)
+		if not learning_result.is_empty():
+			messages.append(learning_result)
+	return messages
 
 
 func _open_rest() -> bool:

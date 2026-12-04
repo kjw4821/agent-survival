@@ -4,6 +4,7 @@ const WEAPON_ID := "machine_gun"
 const RANGE_PX := 240.0
 const SCHEMA_VERSION := 1
 const LOG_DIRECTORY := "user://manual_fire_logs"
+const ACT_LOG_DIRECTORY := LOG_DIRECTORY + "/acts"
 
 var weapon_id := WEAPON_ID
 var range_px := RANGE_PX
@@ -11,28 +12,24 @@ var run_id := Crypto.new().generate_random_bytes(16).hex_encode()
 var samples: Array[Dictionary] = []
 var target_choices: Array[Dictionary] = []
 var _pending: Dictionary = {}
-var _target_id := 0
 var _last_shot_at := -1.0
 
 
 func observe(
-	stage: int, time: float, target_id: int, target_kind: String,
-	distance_px: float, window_seconds: float
+	stage: int, time: float, target_kind: String,
+	distance_px: float, targets_in_range: int, window_seconds: float
 ) -> void:
-	if target_id != _target_id:
-		discard_pending()
 	if not _pending.is_empty() and time >= float(_pending["time_seconds"]) + window_seconds:
 		_pending["fired"] = false
 		samples.append(_pending)
 		_pending = {}
 	if _pending.is_empty():
-		_target_id = target_id
 		_pending = {
 			"stage": stage,
 			"time_seconds": time,
 			"target_kind": target_kind,
 			"distance_ratio": distance_px / range_px,
-			"targets_in_range": 1,
+			"targets_in_range": targets_in_range,
 			"first_shot": _last_shot_at < 0.0,
 			"seconds_since_last_shot": null if _last_shot_at < 0.0 else time - _last_shot_at,
 		}
@@ -50,7 +47,6 @@ func record_shot(time: float, direction: Vector2) -> void:
 
 func discard_pending() -> void:
 	_pending = {}
-	_target_id = 0
 
 
 func reset_shot_history() -> void:
@@ -58,14 +54,14 @@ func reset_shot_history() -> void:
 	_last_shot_at = -1.0
 
 
-func save(survived: bool, window_seconds: float) -> Error:
+func save(survived: bool, window_seconds: float, act: int) -> Error:
 	if samples.is_empty() and target_choices.is_empty():
 		return OK
-	var directory := ProjectSettings.globalize_path(LOG_DIRECTORY)
+	var directory := ProjectSettings.globalize_path(ACT_LOG_DIRECTORY)
 	var error := DirAccess.make_dir_recursive_absolute(directory)
 	if error != OK:
 		return error
-	var filename := run_id if weapon_id == WEAPON_ID else "%s_%s" % [run_id, weapon_id]
+	var filename := "%s_act%d_%s" % [run_id, act, weapon_id]
 	var path := directory.path_join(filename + ".json")
 	if FileAccess.file_exists(path):
 		return OK
@@ -76,6 +72,8 @@ func save(survived: bool, window_seconds: float) -> Error:
 	file.store_string(JSON.stringify({
 		"schema_version": SCHEMA_VERSION,
 		"run_id": run_id,
+		"act": act,
+		"saved_at": Time.get_unix_time_from_system(),
 		"weapon_id": weapon_id,
 		"range_px": range_px,
 		"window_seconds": window_seconds,

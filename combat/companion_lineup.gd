@@ -1,6 +1,5 @@
 extends RefCounted
 
-const BUDGET := 5
 const DUPLICATE_THRESHOLD := 2
 const DUPLICATE_SYNERGIES := {
 	"pistol": {"reload_time_multiplier": 0.80, "description": "재장전 시간 −20%"},
@@ -69,9 +68,9 @@ static func total_cost(costs: Array[int]) -> int:
 	return total
 
 
-static func can_deploy(roster: Dictionary, lineup: Array[String]) -> bool:
+static func can_deploy(roster: Dictionary, lineup: Array[String], budget: int) -> bool:
 	var costs := cost_breakdown(roster, lineup)
-	return costs.size() == lineup.size() and total_cost(costs) <= BUDGET
+	return costs.size() == lineup.size() and total_cost(costs) <= budget
 
 
 static func weapon_counts(roster: Dictionary, lineup: Array[String]) -> Dictionary:

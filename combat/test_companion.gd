@@ -21,6 +21,8 @@ var target_scan_remaining := 0.0
 var aim := Vector2.RIGHT
 var fire_model: ManualFireModel
 var target_model: TargetChoiceModel
+var _nearest_enemy: EnemyBody
+var _targets_in_range := 0
 var _combat_time := 0.0
 var _last_shot_at := -1.0
 var _next_decision_at := 0.0
@@ -67,6 +69,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _model_allows_fire(distance: float) -> bool:
+	if fire_model.always_fire:
+		return true
 	if _waiting_since < 0.0:
 		_waiting_since = _combat_time
 	if _combat_time - _waiting_since >= MAX_MODEL_WAIT:
@@ -76,15 +80,26 @@ func _model_allows_fire(distance: float) -> bool:
 	_decision_target_id = target.get_instance_id()
 	_next_decision_at = _combat_time + fire_model.window_seconds
 	var seconds_since_shot := -1.0 if _last_shot_at < 0.0 else _combat_time - _last_shot_at
-	return fire_model.should_fire(distance / targeting_range, seconds_since_shot, EnemyBody.Kind.keys()[target.kind])
+	var reference := target
+	if fire_model.uses_group_features and is_instance_valid(_nearest_enemy) and _nearest_enemy.health > 0.0:
+		var nearest_distance := weapon.global_position.distance_to(_nearest_enemy.global_position)
+		if nearest_distance < distance:
+			reference = _nearest_enemy
+			distance = nearest_distance
+	return fire_model.should_fire(
+		distance / targeting_range, seconds_since_shot, EnemyBody.Kind.keys()[reference.kind], _targets_in_range
+	)
 
 
 func _find_target() -> EnemyBody:
 	var closest: EnemyBody
+	_nearest_enemy = null
+	_targets_in_range = 0
 	if not is_instance_valid(enemies):
 		return closest
 	var range_squared := targeting_range * targeting_range
 	var closest_distance_squared := INF
+	var nearest_distance_squared := INF
 	var best_score := -INF
 	for child in enemies.get_children():
 		var enemy := child as EnemyBody
@@ -93,6 +108,10 @@ func _find_target() -> EnemyBody:
 		var distance_squared := weapon.global_position.distance_squared_to(enemy.global_position)
 		if distance_squared > range_squared or is_zero_approx(distance_squared):
 			continue
+		_targets_in_range += 1
+		if distance_squared < nearest_distance_squared:
+			_nearest_enemy = enemy
+			nearest_distance_squared = distance_squared
 		var score := 0.0
 		if target_model != null:
 			score = target_model.score(

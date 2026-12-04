@@ -6,6 +6,9 @@ enum PrimaryWeapon { MACHINE_GUN, PISTOL, SHOTGUN, SNIPER }
 
 const ACT_COUNT := 3
 const BOSS_STAGE := 5
+const STARTING_COMPANION_BUDGET := 2
+const STARTING_LEVEL_XP := 20
+const LEVEL_XP_INCREASE := 10
 const HEAL_FRACTION := 0.25
 const STAT_BONUS := 0.05
 const MAX_WEAPON_LEVEL := 6
@@ -23,6 +26,8 @@ var attack_multiplier := 1.0
 var move_speed_multiplier := 1.0
 var elapsed := 0.0
 var kills := 0
+var level := 1
+var experience := 0
 var primary_weapon := PrimaryWeapon.MACHINE_GUN
 var weapon_levels: Dictionary = {}
 var weapon_level: int:
@@ -37,6 +42,21 @@ var manual_fire_logs: Dictionary = {}
 var _last_logged_weapon := ""
 
 
+func companion_budget() -> int:
+	return STARTING_COMPANION_BUDGET + level - 1
+
+
+func experience_to_next_level() -> int:
+	return STARTING_LEVEL_XP + (level - 1) * LEVEL_XP_INCREASE
+
+
+func add_experience(amount: int) -> void:
+	experience += amount
+	while experience >= experience_to_next_level():
+		experience -= experience_to_next_level()
+		level += 1
+
+
 func stage_number() -> int:
 	return (act - 1) * BOSS_STAGE + stage
 
@@ -44,6 +64,8 @@ func stage_number() -> int:
 func advance_stage() -> void:
 	if stage == BOSS_STAGE:
 		act += 1
+		manual_fire_logs.clear()
+		_last_logged_weapon = ""
 		stage = 1
 	else:
 		stage += 1

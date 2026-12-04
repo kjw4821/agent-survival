@@ -29,6 +29,10 @@ var move_animation: Tween
 var moving_button: Button
 
 
+func _companion_budget() -> int:
+	return run.companion_budget() if run != null else RunState.STARTING_COMPANION_BUDGET
+
+
 func _ready() -> void:
 	_build_synergy_weapons()
 	deploy_button.item_rect_changed.connect(_position_synergy_panel)
@@ -47,6 +51,7 @@ func _ready() -> void:
 		return
 
 	roster = run.roster.duplicate()
+	roster.merge(Learning.unlocked_roster(), true)
 	selected = run.lineup.duplicate()
 	_build_tiles()
 	$Center/Content/Title.text = "휴식 · 동료 편성"
@@ -164,7 +169,7 @@ func _add_selected_tile() -> Button:
 func _add_companion(companion_id: String) -> void:
 	var candidate := selected.duplicate()
 	candidate.append(companion_id)
-	if not Lineup.can_deploy(roster, candidate):
+	if not Lineup.can_deploy(roster, candidate, _companion_budget()):
 		return
 	_stop_move()
 	var source: Button = reserve_buttons[companion_id]
@@ -247,7 +252,7 @@ func _refresh_lineup() -> void:
 	var costs := Lineup.cost_breakdown(roster, selected)
 	var used := Lineup.total_cost(costs)
 	_refresh_synergies()
-	budget_label.text = "출전 동료   %d / %d 코스트" % [used, Lineup.BUDGET]
+	budget_label.text = "출전 동료   %d / %d 코스트" % [used, _companion_budget()]
 	if selected.is_empty():
 		budget_label.text += "   ·   단독 출전"
 	reserve_heading.text = "대기 동료"
@@ -266,7 +271,7 @@ func _refresh_lineup() -> void:
 		candidate.append(companion_id)
 		var candidate_costs := Lineup.cost_breakdown(roster, candidate)
 		var cost: int = candidate_costs.back()
-		var shortfall := maxi(used + cost - Lineup.BUDGET, 0)
+		var shortfall := maxi(used + cost - _companion_budget(), 0)
 		button.text = "%s · +%d 코스트" % [weapon_name, cost]
 		if shortfall > 0:
 			button.text += "\n%d 코스트 부족" % shortfall
@@ -291,7 +296,7 @@ func _draw_preview() -> void:
 func _deploy() -> void:
 	if run != null and not reward_selected:
 		return
-	if not Lineup.can_deploy(roster, selected):
+	if not Lineup.can_deploy(roster, selected, _companion_budget()):
 		return
 	var arena := ARENA_SCENE.instantiate() as Arena
 	if run != null:

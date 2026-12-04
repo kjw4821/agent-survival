@@ -16,9 +16,30 @@ position = Vector2(480, 300)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
+[node name="Experience" type="HBoxContainer" parent="HUD"]
+anchor_right = 1.0
+offset_left = 28.0
+offset_top = 8.0
+offset_right = -28.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Level" type="Label" parent="HUD/Experience"]
+layout_mode = 2
+text = "Lv. 1"
+
+[node name="Progress" type="ProgressBar" parent="HUD/Experience"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+show_percentage = false
+
 [node name="Status" type="Label" parent="HUD"]
 offset_left = 28.0
-offset_top = 20.0
+offset_top = 36.0
 theme_override_font_sizes/font_size = 22
 
 [node name="Controls" type="Label" parent="HUD"]

@@ -1,6 +1,8 @@
 extends CharacterBody2D
 
 signal defeated
+signal manual_fire_opportunity
+signal manual_shot_fired(direction: Vector2)
 
 const Weapon = preload("res://combat/weapon.gd")
 const BODY_RADIUS := 15.0
@@ -17,6 +19,11 @@ var aim := Vector2.RIGHT
 var hit_cooldown := 0.0
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("reload"):
+		weapon.start_reload()
+
+
 func _physics_process(delta: float) -> void:
 	hit_cooldown = maxf(0.0, hit_cooldown - delta)
 	velocity = Input.get_vector("move_left", "move_right", "move_up", "move_down") * speed
@@ -26,8 +33,9 @@ func _physics_process(delta: float) -> void:
 	var cursor_direction := get_global_mouse_position() - global_position
 	if not cursor_direction.is_zero_approx():
 		aim = cursor_direction.normalized()
-	if Input.is_action_pressed("fire"):
-		weapon.try_fire(aim)
+	manual_fire_opportunity.emit()
+	if Input.is_action_pressed("fire") and weapon.try_fire(aim):
+		manual_shot_fired.emit(aim)
 	queue_redraw()
 
 

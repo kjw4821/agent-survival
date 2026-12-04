@@ -1,68 +1,122 @@
 extends Control
 
+const Learning = preload("res://combat/companion_learning.gd")
 const RunState = preload("res://combat/run_state.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
 const Arena = preload("res://combat/arena.gd")
 const ARENA_SCENE := preload("res://combat/arena.tscn")
-const TILE_SIZE := Vector2(152, 88)
-
+const TILE_SIZE := Vector2(174, 40)
+const RESERVE_WEAPON_ORDER := ["pistol", "machine_gun", "shotgun", "sniper"]
 @onready var selected_row: HBoxContainer = $Center/Content/Selected
 @onready var reserve_row: HBoxContainer = $Center/Content/Reserve
 @onready var budget_label: Label = $Center/Content/Budget
+@onready var synergy_weapons: VBoxContainer = $Synergy/Layout/Weapons
+@onready var synergy_panel: PanelContainer = $Synergy
+@onready var deploy_button: Button = $Center/Content/Deploy
 @onready var reserve_heading: Label = $Center/Content/ReserveHeading
 @onready var preview: Control = $Center/Content/Preview
-@onready var debug_toggle: CheckButton = $Center/Content/DebugRoster
 @onready var primary_weapon: OptionButton = $Center/Content/PrimaryWeapon
 
 var run: RunState
 var reward_selected := false
 var roster := {}
 var selected: Array[String] = []
-var tiles: Dictionary = {}
+var reserve_buttons: Dictionary = {}
+var learning_progress: Dictionary = {}
+var synergy_headings: Dictionary = {}
+var synergy_effects: Dictionary = {}
 var move_animation: Tween
 var moving_button: Button
 
 
 func _ready() -> void:
-	debug_toggle.visible = OS.is_debug_build() and run == null
-	debug_toggle.toggled.connect(_set_test_roster)
+	_build_synergy_weapons()
+	deploy_button.item_rect_changed.connect(_position_synergy_panel)
+	reserve_row.item_rect_changed.connect(_position_synergy_panel)
+	$Center/Content.item_rect_changed.connect(_position_synergy_panel)
+	synergy_panel.resized.connect(_position_synergy_panel)
+	_position_synergy_panel.call_deferred()
 	preview.draw.connect(_draw_preview)
+	learning_progress = Learning.progress()
+	_fill_primary_weapons()
 	if run == null:
 		$Center/Content/Loadout.text = "주무기"
-		primary_weapon.add_item("기관총", RunState.PrimaryWeapon.MACHINE_GUN)
-		primary_weapon.add_item("권총", RunState.PrimaryWeapon.PISTOL)
-		primary_weapon.add_item("샷건", RunState.PrimaryWeapon.SHOTGUN)
-		primary_weapon.add_item("저격총", RunState.PrimaryWeapon.SNIPER)
-		_refresh_lineup()
+		roster = Learning.unlocked_roster()
+		_build_tiles()
 		$Center/Content/Deploy.grab_focus()
 		return
 
-	primary_weapon.hide()
 	roster = run.roster.duplicate()
 	selected = run.lineup.duplicate()
 	_build_tiles()
 	$Center/Content/Title.text = "휴식 · 동료 편성"
 	$Center/Content/Back.hide()
 	var deploy: Button = $Center/Content/Deploy
-	if run.stage + 1 == RunState.BOSS_STAGE:
-		deploy.text = "%d막 보스전 출전" % RunState.ACT
+	if run.stage == RunState.BOSS_STAGE:
+		deploy.text = "%d막 1스테이지 출전" % (run.act + 1)
+	elif run.stage + 1 == RunState.BOSS_STAGE:
+		deploy.text = "%d막 보스전 출전" % run.act
 	else:
-		deploy.text = "%d막 %d스테이지 출전" % [RunState.ACT, run.stage + 1]
+		deploy.text = "%d막 %d스테이지 출전" % [run.act, run.stage + 1]
 	deploy.size_flags_horizontal = Control.SIZE_SHRINK_END
 	deploy.custom_minimum_size.x = 200.0
+	if run.stage == RunState.BOSS_STAGE:
+		reward_selected = true
+		$Center/Content/Title.text = "%d막 보스 클리어 · 다음 막 편성" % run.act
+		deploy.grab_focus()
+		return
 	$Center.hide()
+	synergy_panel.hide()
 	$Rest.show()
-	$Rest/Content/Heading.text = "%d막 %d스테이지 클리어" % [RunState.ACT, run.stage]
-	var heal: Button = $Rest/Content/Cards/Heal
-	heal.text = "체력 회복\n최대 체력의 %d%% 회복" % roundi(RunState.HEAL_FRACTION * 100)
-	var attack: Button = $Rest/Content/Cards/Attack
-	attack.text = "범용 공격력 +%d%%\n플레이어 및 동료 공격력 증가" % roundi(RunState.STAT_BONUS * 100)
-	var move_speed: Button = $Rest/Content/Cards/MoveSpeed
-	move_speed.text = "이동속도 +%d%%\n플레이어 이동속도 증가" % roundi(RunState.STAT_BONUS * 100)
-	heal.pressed.connect(_choose_reward.bind(RunState.Reward.HEAL, "체력 회복"))
-	attack.pressed.connect(_choose_reward.bind(RunState.Reward.ATTACK, "범용 공격력 증가"))
-	move_speed.pressed.connect(_choose_reward.bind(RunState.Reward.MOVE_SPEED, "이동속도 증가"))
-	heal.grab_focus()
+	$Rest/Content/Heading.text = "%d막 %d스테이지 클리어" % [run.act, run.stage]
+	var cards: HBoxContainer = $Rest/Content/Cards
+	var rewards := run.draw_stage_rewards()
+	for index in rewards.size():
+		var card: Button = cards.get_child(index)
+		_configure_reward_card(card, rewards[index])
+	(cards.get_child(0) as Button).grab_focus()
+
+
+func _fill_primary_weapons() -> void:
+	for weapon: RunState.PrimaryWeapon in Arena.PRIMARY_WEAPON_IDS:
+		var weapon_id: String = Arena.PRIMARY_WEAPON_IDS[weapon]
+		var title: String = Lineup.WEAPONS[weapon_id]["name"]
+		if run != null and (weapon == RunState.PrimaryWeapon.MACHINE_GUN or weapon == RunState.PrimaryWeapon.PISTOL):
+			title += " · Lv.%d" % run.level_for_weapon(weapon)
+		primary_weapon.add_item(title, weapon)
+	var active_weapon := RunState.PrimaryWeapon.MACHINE_GUN if run == null else run.primary_weapon
+	primary_weapon.select(primary_weapon.get_item_index(active_weapon))
+
+
+func _configure_reward_card(card: Button, reward: RunState.Reward) -> void:
+	var reward_name: String
+	var effect: String
+	match reward:
+		RunState.Reward.HEAL:
+			reward_name = "체력 회복"
+			effect = "최대 체력의 %d%% 회복" % roundi(RunState.HEAL_FRACTION * 100)
+		RunState.Reward.ATTACK:
+			reward_name = "범용 공격력 +%d%%" % roundi(RunState.STAT_BONUS * 100)
+			effect = "플레이어 및 동료 공격력 증가"
+		RunState.Reward.MOVE_SPEED:
+			reward_name = "이동속도 +%d%%" % roundi(RunState.STAT_BONUS * 100)
+			effect = "플레이어 이동속도 증가"
+		RunState.Reward.WEAPON_LEVEL:
+			var next_level := run.weapon_level + 1
+			var weapon_name: String = Lineup.WEAPONS[Arena.PRIMARY_WEAPON_IDS[run.primary_weapon]]["name"]
+			reward_name = "%s Lv.%d → Lv.%d" % [weapon_name, run.weapon_level, next_level]
+			match next_level:
+				2, 5:
+					effect = "재장전 시간 −%.1f초" % RunState.WEAPON_RELOAD_REDUCTION
+				3, 6:
+					effect = "탄환 피해 +%d%% · 발사 간격 −%d%%" % [
+						roundi(RunState.WEAPON_DAMAGE_BONUS * 100),
+						roundi(RunState.WEAPON_INTERVAL_REDUCTION * 100),
+					]
+				_:
+					effect = "레벨 %d에서 재장전 단축" % (next_level + 1)
+	card.text = "%s\n%s" % [reward_name, effect]
+	card.pressed.connect(_choose_reward.bind(reward, reward_name))
 
 
 func _choose_reward(reward: RunState.Reward, reward_name: String) -> void:
@@ -70,67 +124,74 @@ func _choose_reward(reward: RunState.Reward, reward_name: String) -> void:
 		return
 	reward_selected = true
 	run.apply_reward(reward)
+	primary_weapon.clear()
+	_fill_primary_weapons()
 	$Center/Content/Loadout.text = "%s 선택 · 체력 %d / %d" % [reward_name, run.health, run.max_health]
 	$Rest.hide()
 	$Center.show()
+	synergy_panel.show()
 	$Center/Content/Deploy.grab_focus()
 
 
-func _set_test_roster(enabled: bool) -> void:
-	if run != null:
-		return
-	_stop_move()
-	for tile: Control in tiles.values():
-		tile.get_parent().remove_child(tile)
-		tile.queue_free()
-	tiles.clear()
-	selected.clear()
-	roster = Lineup.DEBUG_ROSTER if enabled else {}
-	_build_tiles()
-
-
 func _build_tiles() -> void:
-
-	for companion_id: String in roster:
-		var tile := Control.new()
-		tile.custom_minimum_size = TILE_SIZE
+	for weapon_id: String in RESERVE_WEAPON_ORDER:
+		var companion_id := Learning.companion_id(weapon_id)
 		var button := Button.new()
-		button.size = TILE_SIZE
-
-		button.pressed.connect(_toggle_companion.bind(companion_id))
-		button.draw.connect(_draw_weapon_icon.bind(button))
-		tile.add_child(button)
-		reserve_row.add_child(tile)
-		tiles[companion_id] = tile
-	for companion_id in selected:
-		tiles[companion_id].reparent(selected_row, false)
+		button.custom_minimum_size = TILE_SIZE
+		reserve_row.add_child(button)
+		if not roster.has(companion_id):
+			button.text = Learning.locked_label(weapon_id, learning_progress)
+			button.disabled = true
+			continue
+		button.pressed.connect(_add_companion.bind(companion_id))
+		reserve_buttons[companion_id] = button
+	for index in selected.size():
+		_add_selected_tile()
 	_refresh_lineup()
 
 
-func _toggle_companion(companion_id: String) -> void:
+func _add_selected_tile() -> Button:
+	var tile := Control.new()
+	tile.custom_minimum_size = TILE_SIZE
+	var button := Button.new()
+	button.size = TILE_SIZE
+	button.pressed.connect(_remove_companion.bind(tile))
+	tile.add_child(button)
+	selected_row.add_child(tile)
+	return button
+
+
+func _add_companion(companion_id: String) -> void:
 	var candidate := selected.duplicate()
-	var removing := candidate.has(companion_id)
-	if removing:
-		candidate.erase(companion_id)
-	else:
-		candidate.append(companion_id)
+	candidate.append(companion_id)
 	if not Lineup.can_deploy(roster, candidate):
 		return
 	_stop_move()
-	var tile: Control = tiles[companion_id]
-	var button: Button = tile.get_child(0)
-	var start := button.global_position
-	tile.reparent(reserve_row if removing else selected_row, false)
+	var source: Button = reserve_buttons[companion_id]
+	var start := source.global_position
+	var button := _add_selected_tile()
 	selected = candidate
 	_refresh_lineup()
-	button.grab_focus()
+	button.hide()
+	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.z_index = 1
 	moving_button = button
 	await get_tree().process_frame
 	if moving_button != button:
 		return
 	button.global_position = start
+	button.show()
 	move_animation = create_tween()
 	move_animation.tween_property(button, "position", Vector2.ZERO, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	move_animation.finished.connect(_stop_move)
+
+
+func _remove_companion(tile: Control) -> void:
+	_stop_move()
+	selected.remove_at(tile.get_index())
+	selected_row.remove_child(tile)
+	tile.queue_free()
+	_refresh_lineup()
 
 
 func _stop_move() -> void:
@@ -138,50 +199,80 @@ func _stop_move() -> void:
 		move_animation.kill()
 	if is_instance_valid(moving_button):
 		moving_button.position = Vector2.ZERO
+		moving_button.mouse_filter = Control.MOUSE_FILTER_STOP
+		moving_button.z_index = 0
+		moving_button.show()
 	moving_button = null
+
+
+func _position_synergy_panel() -> void:
+	var bottom := deploy_button.get_global_rect().position.y
+	if reserve_row.is_visible_in_tree():
+		bottom = minf(bottom, reserve_row.get_global_rect().position.y)
+	synergy_panel.position.y = maxf(12.0, bottom - global_position.y - synergy_panel.size.y - 8.0)
+
+
+func _build_synergy_weapons() -> void:
+	for weapon_id in RESERVE_WEAPON_ORDER:
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 1)
+		synergy_weapons.add_child(column)
+		var heading := Label.new()
+		column.add_child(heading)
+		synergy_headings[weapon_id] = heading
+		var effect := Label.new()
+		effect.add_theme_font_size_override("font_size", 13)
+		effect.text = Lineup.DUPLICATE_SYNERGIES[weapon_id]["description"]
+		column.add_child(effect)
+		synergy_effects[weapon_id] = effect
+
+
+func _refresh_synergies() -> void:
+	var counts := Lineup.weapon_counts(roster, selected)
+	var active := Lineup.active_synergies(roster, selected)
+	for weapon_id in RESERVE_WEAPON_ORDER:
+		var heading: Label = synergy_headings[weapon_id]
+		var effect: Label = synergy_effects[weapon_id]
+		var enabled := active.has(weapon_id)
+		heading.text = "%s  %s  %d/%d" % [
+			"◆" if enabled else "◇", Lineup.WEAPONS[weapon_id]["name"],
+			counts.get(weapon_id, 0), Lineup.DUPLICATE_THRESHOLD,
+		]
+		var color := Color("#ffd685") if enabled else Color("#9aaebb")
+		heading.add_theme_color_override("font_color", color)
+		effect.add_theme_color_override("font_color", color)
 
 
 func _refresh_lineup() -> void:
 	var costs := Lineup.cost_breakdown(roster, selected)
 	var used := Lineup.total_cost(costs)
+	_refresh_synergies()
 	budget_label.text = "출전 동료   %d / %d 코스트" % [used, Lineup.BUDGET]
 	if selected.is_empty():
 		budget_label.text += "   ·   단독 출전"
 	reserve_heading.text = "대기 동료"
-	if reserve_row.get_child_count() == 0:
-		reserve_heading.text += "   ·   편성 가능한 동료 없음"
-	for companion_id: String in roster:
-		var tile: Control = tiles[companion_id]
+	for slot in selected.size():
+		var companion_id := selected[slot]
+		var tile := selected_row.get_child(slot)
 		var button: Button = tile.get_child(0)
-		var slot := selected.find(companion_id)
-		var cost := 0
-		var shortfall := 0
-		if slot >= 0:
-			cost = costs[slot]
-		else:
-			var candidate := selected.duplicate()
-			candidate.append(companion_id)
-			var candidate_costs := Lineup.cost_breakdown(roster, candidate)
-			cost = candidate_costs.back()
-			shortfall = maxi(used + cost - Lineup.BUDGET, 0)
-		var name: String = Lineup.WEAPONS[roster[companion_id]]["name"]
-		var habit := "성향 미측정" if shortfall == 0 else "성향 미측정 · %d 부족" % shortfall
-		var heading := "%d 코스트" % cost
-		if slot >= 0:
-			heading = "%d번 슬롯 · %s" % [slot + 1, heading]
-		button.text = "%s\n\n%s · %s\n%s" % [heading, name, companion_id.get_slice("-", 1), habit]
+		var weapon_id: String = roster[companion_id]
+		var weapon_name: String = Lineup.WEAPONS[weapon_id]["name"]
+		button.text = "%s · %d 코스트" % [weapon_name, costs[slot]]
+	for companion_id: String in reserve_buttons:
+		var button: Button = reserve_buttons[companion_id]
+		var weapon_id: String = roster[companion_id]
+		var weapon_name: String = Lineup.WEAPONS[weapon_id]["name"]
+		var candidate := selected.duplicate()
+		candidate.append(companion_id)
+		var candidate_costs := Lineup.cost_breakdown(roster, candidate)
+		var cost: int = candidate_costs.back()
+		var shortfall := maxi(used + cost - Lineup.BUDGET, 0)
+		button.text = "%s · +%d 코스트" % [weapon_name, cost]
+		if shortfall > 0:
+			button.text += "\n%d 코스트 부족" % shortfall
 		button.disabled = shortfall > 0
 		button.modulate.a = 0.55 if button.disabled else 1.0
 	preview.queue_redraw()
-
-
-func _draw_weapon_icon(button: Button) -> void:
-	var center := Vector2(button.size.x / 2.0, 38.0)
-	var ink := Color("#f4bf68")
-	button.draw_rect(Rect2(center + Vector2(-12, -4), Vector2(21, 7)), ink)
-	button.draw_rect(Rect2(center + Vector2(9, -3), Vector2(9, 3)), ink)
-	button.draw_line(center + Vector2(-5, 2), center + Vector2(-8, 8), ink, 4.0)
-	button.draw_rect(Rect2(center + Vector2(0, 1), Vector2(6, 6)), ink)
 
 
 func _draw_preview() -> void:
@@ -212,10 +303,9 @@ func _deploy() -> void:
 		return
 	arena.run.roster = roster.duplicate()
 	arena.run.lineup = selected.duplicate()
-	if run == null:
-		arena.run.primary_weapon = primary_weapon.get_selected_id() as RunState.PrimaryWeapon
-	else:
-		arena.run.stage += 1
+	arena.run.primary_weapon = primary_weapon.get_selected_id() as RunState.PrimaryWeapon
+	if run != null:
+		arena.run.advance_stage()
 
 
 func _back_to_menu() -> void:

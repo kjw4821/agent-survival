@@ -14,6 +14,7 @@ const GUARD_SPEED := 100.0
 const GUARD_DEFENSE_SPEED := 65.0
 const GUARD_DEFENSE_TIME := 4.0
 const GUARD_DAMAGE_REDUCTION := 2.0
+const HIT_FLASH_DURATION := 0.08
 
 var kind := Kind.RUNNER
 var phase := Phase.APPROACH
@@ -21,10 +22,12 @@ var remaining := 0.0
 var heading := Vector2.RIGHT
 var hit := false
 var defense_remaining := 0.0
+var hit_flash_remaining := 0.0
 var target: PlayerBody
 var speed := 108.0
 var radius := 12.0
 var health := 20.0
+var max_health := 20.0
 var contact_damage := 10
 var color := Color("#ff8779")
 
@@ -56,12 +59,16 @@ func configure(enemy_kind: Kind, player: PlayerBody) -> void:
 		health = 300.0
 		contact_damage = 25
 		color = Color("#e05f68")
+	max_health = health
 	var shape := CircleShape2D.new()
 	shape.radius = radius
 	$CollisionShape2D.shape = shape
 
 
 func _physics_process(delta: float) -> void:
+	if hit_flash_remaining > 0.0:
+		hit_flash_remaining = maxf(0.0, hit_flash_remaining - delta)
+		queue_redraw()
 	if defense_remaining > 0.0:
 		defense_remaining = maxf(0.0, defense_remaining - delta)
 		if is_zero_approx(defense_remaining):
@@ -123,16 +130,21 @@ func take_damage(amount: float) -> void:
 	if health <= 0.000001:
 		defeated.emit()
 		queue_free()
-	elif kind == Kind.GUARD:
+		return
+	if kind == Kind.GUARD:
 		defense_remaining = GUARD_DEFENSE_TIME
 		speed = GUARD_DEFENSE_SPEED
+		queue_redraw()
+	if amount > 0.0:
+		hit_flash_remaining = HIT_FLASH_DURATION
 		queue_redraw()
 
 
 func _draw() -> void:
 	if phase == Phase.WARN:
 		draw_line(Vector2.ZERO, heading * DASH_SPEED * DASH_TIME, Color(1.0, 0.6, 0.22, 0.45), radius * 2.0)
-	draw_circle(Vector2.ZERO, radius, color, true, -1.0, true)
+	var body_color := color.lerp(Color.WHITE, hit_flash_remaining / HIT_FLASH_DURATION)
+	draw_circle(Vector2.ZERO, radius, body_color, true, -1.0, true)
 	draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 24, Color("#524665"), 2.0, true)
 	if defense_remaining > 0.0:
 		draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 48, Color("#a5f3ce"), 3.0, true)

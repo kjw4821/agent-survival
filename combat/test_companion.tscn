@@ -8,3 +8,4 @@ script = ExtResource("1")
 
 [node name="Weapon" type="Node2D" parent="."]
 script = ExtResource("2")
+ammo_ring_radius = 15.0

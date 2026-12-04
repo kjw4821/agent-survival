@@ -6,5 +6,7 @@
 script = ExtResource("1")
 damage = 40
 shot_interval = 2.0
+magazine_size = 3
+reload_duration = 2.0
 range_px = 480.0
 max_hits = 3

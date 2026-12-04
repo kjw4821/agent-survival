@@ -1,24 +1,34 @@
 extends Node2D
 
 const RunState = preload("res://combat/run_state.gd")
+const ManualFireLog = preload("res://combat/manual_fire_log.gd")
+const ManualFireModel = preload("res://combat/manual_fire_model.gd")
+const TargetChoiceModel = preload("res://combat/target_choice_model.gd")
+const Learning = preload("res://combat/companion_learning.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
 const PlayerBody = preload("res://combat/player.gd")
 const EnemyBody = preload("res://combat/enemy.gd")
 const TestCompanion = preload("res://combat/test_companion.gd")
 const ENEMY_SCENE := preload("res://combat/enemy.tscn")
 const TEST_COMPANION_SCENE := preload("res://combat/test_companion.tscn")
-const PRIMARY_WEAPON_STATS := {
-	RunState.PrimaryWeapon.PISTOL: preload("res://combat/pistol.tres"),
-	RunState.PrimaryWeapon.SHOTGUN: preload("res://combat/shotgun.tres"),
-	RunState.PrimaryWeapon.SNIPER: preload("res://combat/sniper.tres"),
+const DEBUG_MODEL_COMPANION_ID := "test-2"
+const DEBUG_MODEL_PATH := "res://data_models/machine_gun_fire_20261202.json"
+const DEBUG_TARGET_MODEL_PATH := "res://data_models/machine_gun_target_choice.json"
+const PRIMARY_WEAPON_IDS := {
+	RunState.PrimaryWeapon.MACHINE_GUN: "machine_gun",
+	RunState.PrimaryWeapon.PISTOL: "pistol",
+	RunState.PrimaryWeapon.SHOTGUN: "shotgun",
+	RunState.PrimaryWeapon.SNIPER: "sniper",
 }
 const ARENA_SIZE := Vector2(960, 600)
 const BOSS_SPAWN := Vector2(480, 84)
 
 @export var stage_duration := 30.0
 @export var spawn_interval := 0.85
+@export_range(0.01, 1.0, 0.01) var manual_fire_window := 0.1
 
 var run := RunState.new()
+var manual_fire_log: ManualFireLog
 
 @onready var player: PlayerBody = $Player
 @onready var enemies: Node2D = $Enemies
@@ -41,9 +51,17 @@ func _ready() -> void:
 		player.max_health = run.max_health
 		player.health = run.health
 	player.speed *= run.move_speed_multiplier
-	player.weapon.stats = PRIMARY_WEAPON_STATS.get(run.primary_weapon)
+	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
+	player.weapon.stats = Lineup.WEAPONS[primary_weapon_id]["stats"]
+	var offense_upgrades := run.weapon_offense_upgrades()
+	player.weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * run.weapon_reload_upgrades()
+	player.weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
 	player.weapon.damage_multiplier = run.attack_multiplier
+	player.weapon.damage_multiplier *= pow(1.0 + RunState.WEAPON_DAMAGE_BONUS, offense_upgrades)
 	player.weapon.projectiles = $Projectiles
+	manual_fire_log = run.fire_log_for_weapon(primary_weapon_id, Lineup.weapon_range(primary_weapon_id))
+	player.manual_fire_opportunity.connect(_observe_manual_fire)
+	player.manual_shot_fired.connect(_record_manual_shot)
 	player.defeated.connect(_finish.bind(false))
 	back_to_briefing.pressed.connect(_return_to_briefing)
 	_spawn_companions()
@@ -58,17 +76,116 @@ func _ready() -> void:
 	_update_hud()
 
 
+func _observe_manual_fire() -> void:
+	var log := manual_fire_log
+	if not player.weapon.can_fire():
+		log.discard_pending()
+		return
+	var target: EnemyBody
+	var distance_squared := 0.0
+	for child in enemies.get_children():
+		var enemy := child as EnemyBody
+		if enemy == null or enemy.health <= 0.0:
+			continue
+		var candidate_distance := player.weapon.global_position.distance_squared_to(enemy.global_position)
+		if candidate_distance > log.range_px * log.range_px:
+			continue
+		if target != null:
+			log.discard_pending()
+			return
+		target = enemy
+		distance_squared = candidate_distance
+	if target == null:
+		log.discard_pending()
+		return
+	log.observe(
+		run.stage_number(), run.elapsed + elapsed, target.get_instance_id(),
+		EnemyBody.Kind.keys()[target.kind], sqrt(distance_squared), manual_fire_window
+	)
+
+
+func _record_manual_shot(direction: Vector2) -> void:
+	var time := run.elapsed + elapsed
+	manual_fire_log.record_shot(time, direction)
+	var origin := player.weapon.global_position
+	var shot_range := manual_fire_log.range_px
+	var candidates: Array[Dictionary] = []
+	var chosen := -1
+	var first_hit := INF
+	var second_hit := INF
+	for child in enemies.get_children():
+		var enemy := child as EnemyBody
+		if enemy == null or enemy.health <= 0.0:
+			continue
+		var offset := enemy.global_position - origin
+		var distance := offset.length()
+		if distance > shot_range:
+			continue
+		candidates.append({
+			"distance_ratio": distance / shot_range,
+			"health_ratio": enemy.health / enemy.max_health,
+			"target_kind": EnemyBody.Kind.keys()[enemy.kind],
+		})
+		var forward := offset.dot(direction)
+		var lateral := offset.cross(direction)
+		var intersection := enemy.radius * enemy.radius - lateral * lateral
+		if intersection < 0.0:
+			continue
+		var half_width := sqrt(intersection)
+		if forward + half_width < 0.0:
+			continue
+		var entry := maxf(0.0, forward - half_width)
+		if entry < first_hit:
+			second_hit = first_hit
+			first_hit = entry
+			chosen = candidates.size() - 1
+		elif entry < second_hit:
+			second_hit = entry
+	if candidates.size() >= 2 and chosen >= 0 and second_hit - first_hit > 1.0:
+		manual_fire_log.target_choices.append({
+			"stage": run.stage_number(), "time_seconds": time,
+			"chosen_index": chosen, "candidates": candidates,
+		})
+
+
 func _spawn_companions() -> void:
 	if not Lineup.can_deploy(run.roster, run.lineup):
 		push_error("Invalid companion lineup")
 		return
+	var synergies := Lineup.active_synergies(run.roster, run.lineup)
 	for slot in run.lineup.size():
+		var weapon_id: String = run.roster[run.lineup[slot]]
 		var companion := TEST_COMPANION_SCENE.instantiate() as TestCompanion
 		companion.start_angle_degrees = Lineup.slot_angle_degrees(slot, run.lineup.size())
 		companion.enemies = enemies
 		player.add_child(companion)
+		var synergy: Dictionary = synergies.get(weapon_id, {})
+		companion.weapon.reload_time_multiplier = synergy.get("reload_time_multiplier", 1.0)
+		companion.weapon.shot_interval_multiplier = synergy.get("shot_interval_multiplier", 1.0)
+		companion.weapon.extra_rounds = synergy.get("extra_rounds", 0)
+		companion.weapon.extra_hits = synergy.get("extra_hits", 0)
+		companion.weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
+		if companion.weapon.stats != null and companion.weapon.stats.range_px > 0.0:
+			companion.targeting_range = companion.weapon.stats.range_px
 		companion.weapon.projectiles = $Projectiles
 		companion.weapon.damage_multiplier = run.attack_multiplier
+		if run.lineup[slot] == Learning.companion_id(weapon_id):
+			companion.fire_model = Learning.fire_model(weapon_id)
+			companion.target_model = Learning.target_model(weapon_id)
+			if companion.fire_model == null:
+				push_warning("Learned companion fire model unavailable: " + weapon_id)
+		elif OS.is_debug_build() and run.lineup[slot] == DEBUG_MODEL_COMPANION_ID and weapon_id == ManualFireLog.WEAPON_ID:
+			var model := ManualFireModel.new()
+			if model.load_model(DEBUG_MODEL_PATH, companion.targeting_range):
+				companion.fire_model = model
+			else:
+				push_warning("Unable to load the test companion fire model: " + DEBUG_MODEL_PATH)
+			if FileAccess.file_exists(DEBUG_TARGET_MODEL_PATH):
+				var target_model := TargetChoiceModel.new()
+				if target_model.load_model(DEBUG_TARGET_MODEL_PATH, companion.targeting_range):
+					companion.target_model = target_model
+				else:
+					push_warning("Unable to load the test companion target model: " + DEBUG_TARGET_MODEL_PATH)
 
 
 func _physics_process(delta: float) -> void:
@@ -106,9 +223,9 @@ func _enemy_kind(stage: int, order: int) -> EnemyBody.Kind:
 	if stage >= 4 and order % 10 == 0:
 		return EnemyBody.Kind.GUARD
 	var charger_orders: Array[int] = []
-	if stage >= 7:
+	if stage == 4 and run.act > 1:
 		charger_orders = [8, 16, 24, 32]
-	elif stage >= 4:
+	elif stage == 4:
 		charger_orders = [8, 24]
 	elif stage == 3:
 		charger_orders = [8]
@@ -141,12 +258,12 @@ func _count_kill() -> void:
 func _update_hud() -> void:
 	if run.stage == RunState.BOSS_STAGE:
 		status.text = "%d막 보스전     HP %d / %d     보스 체력 %d / %d     처치 %d" % [
-			RunState.ACT, player.health, player.max_health,
+			run.act, player.health, player.max_health,
 			maxi(0, ceili(boss.health)), boss_max_health, run.kills + kills
 		]
 		return
 	status.text = "%d막 %d스테이지     HP %d / %d     남은 시간 %02d초     처치 %d" % [
-		RunState.ACT, run.stage, player.health, player.max_health,
+		run.act, run.stage, player.health, player.max_health,
 		ceili(stage_duration - elapsed), run.kills + kills
 	]
 
@@ -155,6 +272,7 @@ func _finish(survived: bool) -> void:
 	if finished:
 		return
 	finished = true
+	manual_fire_log.discard_pending()
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	enemies.process_mode = Node.PROCESS_MODE_DISABLED
 	$Projectiles.process_mode = Node.PROCESS_MODE_DISABLED
@@ -163,13 +281,40 @@ func _finish(survived: bool) -> void:
 	run.max_health = player.max_health
 	run.elapsed += elapsed
 	run.kills += kills
-	if survived and run.stage < RunState.BOSS_STAGE and _open_rest():
+	if survived and (run.stage < RunState.BOSS_STAGE or run.act < RunState.ACT_COUNT):
+		if _open_rest():
+			return
+		result.show()
+		summary.text = "다음 출전 준비 화면을 열지 못했습니다."
+		back_to_briefing.grab_focus()
 		return
-	var outcome := "%d막 클리어" % RunState.ACT if survived else "패배"
+	var outcome := "전 막 클리어" if survived else "패배"
 	summary.text = "%s\n%d막 %d스테이지 · %.1f초 생존 · %d기 처치" % [
-		outcome, RunState.ACT, run.stage, run.elapsed, run.kills
+		outcome, run.act, run.stage, run.elapsed, run.kills
 	]
+	var saved_weapons := PackedStringArray()
+	for log: ManualFireLog in run.manual_fire_logs.values():
+		if log.samples.is_empty() and log.target_choices.is_empty():
+			continue
+		var log_error := log.save(survived, manual_fire_window)
+		if log_error == OK:
+			saved_weapons.append(log.weapon_id)
+		else:
+			push_warning("Could not save %s manual fire log: %s" % [log.weapon_id, error_string(log_error)])
+			summary.text += "\n%s 수동 발사 기록 저장 실패" % Lineup.WEAPONS[log.weapon_id]["name"]
 	result.show()
+	if not saved_weapons.is_empty():
+		back_to_briefing.disabled = true
+		var result_text := summary.text
+		summary.text += "\n동료 학습 기록 확인 중"
+		await get_tree().process_frame
+		await get_tree().process_frame
+		summary.text = result_text
+		for weapon_id in saved_weapons:
+			var learning_result := Learning.learn(weapon_id, manual_fire_window)
+			if not learning_result.is_empty():
+				summary.text += "\n" + learning_result
+		back_to_briefing.disabled = false
 	back_to_briefing.grab_focus()
 
 

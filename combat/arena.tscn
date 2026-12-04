@@ -1,7 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://combat/arena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://combat/player.tscn" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="HealthFill"]
+bg_color = Color(0.84, 0.28, 0.33, 1)
 
 [node name="Arena" type="Node2D"]
 script = ExtResource("1")
@@ -37,16 +40,30 @@ size_flags_vertical = 4
 mouse_filter = 2
 show_percentage = false
 
-[node name="Status" type="Label" parent="HUD"]
+[node name="Health" type="ProgressBar" parent="HUD"]
+anchor_right = 1.0
 offset_left = 28.0
 offset_top = 36.0
+offset_right = -28.0
+offset_bottom = 48.0
+mouse_filter = 2
+theme_override_styles/fill = SubResource("HealthFill")
+show_percentage = false
+
+[node name="Stage" type="Label" parent="HUD"]
+anchor_right = 1.0
+offset_top = 52.0
+horizontal_alignment = 1
 theme_override_font_sizes/font_size = 22
 
-[node name="Controls" type="Label" parent="HUD"]
-offset_left = 28.0
-offset_top = 561.0
-modulate = Color(0.72, 0.82, 0.88, 1)
-text = "WASD / Arrows   Move     |     Mouse   Aim     |     Left click / Hold   Fire"
+[node name="Timer" type="Label" parent="HUD"]
+anchor_right = 1.0
+offset_top = 82.0
+horizontal_alignment = 1
+
+[node name="Kills" type="Label" parent="HUD"]
+offset_left = 12.0
+offset_top = 52.0
 
 [node name="Result" type="ColorRect" parent="HUD"]
 visible = false
@@ -67,4 +84,4 @@ horizontal_alignment = 1
 [node name="BackToBriefing" type="Button" parent="HUD/Result/Content"]
 custom_minimum_size = Vector2(280, 48)
 size_flags_horizontal = 4
-text = "출전 준비로 돌아가기"
+text = "준비 단계로 복귀"

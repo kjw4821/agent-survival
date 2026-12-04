@@ -32,7 +32,10 @@ var manual_fire_log: ManualFireLog
 
 @onready var player: PlayerBody = $Player
 @onready var enemies: Node2D = $Enemies
-@onready var status: Label = $HUD/Status
+@onready var stage_label: Label = $HUD/Stage
+@onready var timer_label: Label = $HUD/Timer
+@onready var kills_label: Label = $HUD/Kills
+@onready var health_bar: ProgressBar = $HUD/Health
 @onready var level_label: Label = $HUD/Experience/Level
 @onready var experience_bar: ProgressBar = $HUD/Experience/Progress
 @onready var result: ColorRect = $HUD/Result
@@ -278,16 +281,14 @@ func _update_experience_hud() -> void:
 
 
 func _update_hud() -> void:
+	stage_label.text = "%d-%d" % [run.act, run.stage]
+	health_bar.max_value = player.max_health
+	health_bar.value = player.health
+	kills_label.text = "처치 %d" % (run.kills + kills)
 	if run.stage == RunState.BOSS_STAGE:
-		status.text = "%d막 보스전     HP %d / %d     보스 체력 %d / %d     처치 %d" % [
-			run.act, player.health, player.max_health,
-			maxi(0, ceili(boss.health)), boss_max_health, run.kills + kills
-		]
-		return
-	status.text = "%d막 %d스테이지     HP %d / %d     남은 시간 %02d초     처치 %d" % [
-		run.act, run.stage, player.health, player.max_health,
-		ceili(stage_duration - elapsed), run.kills + kills
-	]
+		timer_label.text = "보스 체력 %d / %d" % [maxi(0, ceili(boss.health)), boss_max_health]
+	else:
+		timer_label.text = "남은 시간 %02d초" % maxi(0, ceili(stage_duration - elapsed))
 
 
 func _finish(survived: bool) -> void:
@@ -313,10 +314,10 @@ func _finish(survived: bool) -> void:
 		summary.text = "다음 출전 준비 화면을 열지 못했습니다."
 		back_to_briefing.grab_focus()
 		return
-	var outcome := "전 막 클리어" if survived else "패배"
-	summary.text = "%s\n%d막 %d스테이지 · %.1f초 생존 · %d기 처치" % [
-		outcome, run.act, run.stage, run.elapsed, run.kills
-	]
+	if survived:
+		summary.text = "전 막 클리어\n%d-%d · %.1f초 생존 · %d기 처치" % [run.act, run.stage, run.elapsed, run.kills]
+	else:
+		summary.text = "패배\n최종 : %d-%d" % [run.act, run.stage]
 	if not learning_messages.is_empty():
 		summary.text += "\n" + "\n".join(learning_messages)
 	result.show()

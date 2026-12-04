@@ -4,7 +4,7 @@ const DUPLICATE_THRESHOLD := 2
 const DUPLICATE_SYNERGIES := {
 	"pistol": {"reload_time_multiplier": 0.80, "description": "재장전 시간 −20%"},
 	"machine_gun": {"shot_interval_multiplier": 0.90, "description": "발사 간격 −10%"},
-	"shotgun": {"extra_hits": 1, "extra_rounds": 1, "description": "관통력 +1 · 탄창 +1발"},
+	"shotgun": {"extra_hits": 1, "extra_rounds": 1, "description": "관통력 +1 · 탄창 +1"},
 	"sniper": {"shot_interval_multiplier": 0.95, "extra_hits": 1, "description": "발사 간격 −5% · 관통력 +1"},
 }
 const WEAPONS := {

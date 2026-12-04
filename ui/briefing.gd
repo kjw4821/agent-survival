@@ -13,16 +13,14 @@ const RESERVE_WEAPON_ORDER := ["pistol", "machine_gun", "shotgun", "sniper"]
 @onready var synergy_weapons: VBoxContainer = $Synergy/Layout/Weapons
 @onready var synergy_panel: PanelContainer = $Synergy
 @onready var deploy_button: Button = $Center/Content/Deploy
-@onready var reserve_heading: Label = $Center/Content/ReserveHeading
 @onready var preview: Control = $Center/Content/Preview
-@onready var primary_weapon: OptionButton = $Center/Content/PrimaryWeapon
+@onready var primary_weapon: OptionButton = $Center/Content/WeaponRow/PrimaryWeapon
 
 var run: RunState
 var reward_selected := false
 var roster := {}
 var selected: Array[String] = []
 var reserve_buttons: Dictionary = {}
-var learning_progress: Dictionary = {}
 var synergy_headings: Dictionary = {}
 var synergy_effects: Dictionary = {}
 var move_animation: Tween
@@ -41,10 +39,8 @@ func _ready() -> void:
 	synergy_panel.resized.connect(_position_synergy_panel)
 	_position_synergy_panel.call_deferred()
 	preview.draw.connect(_draw_preview)
-	learning_progress = Learning.progress()
 	_fill_primary_weapons()
 	if run == null:
-		$Center/Content/Loadout.text = "주무기"
 		roster = Learning.unlocked_roster()
 		_build_tiles()
 		$Center/Content/Deploy.grab_focus()
@@ -132,9 +128,10 @@ func _choose_reward(reward: RunState.Reward, reward_name: String) -> void:
 	primary_weapon.clear()
 	_fill_primary_weapons()
 	$Center/Content/Loadout.text = "%s 선택 · 체력 %d / %d" % [reward_name, run.health, run.max_health]
+	$Center/Content/Loadout.show()
 	$Rest.hide()
 	$Center.show()
-	synergy_panel.show()
+	synergy_panel.visible = not selected.is_empty()
 	$Center/Content/Deploy.grab_focus()
 
 
@@ -145,7 +142,7 @@ func _build_tiles() -> void:
 		button.custom_minimum_size = TILE_SIZE
 		reserve_row.add_child(button)
 		if not roster.has(companion_id):
-			button.text = Learning.locked_label(weapon_id, learning_progress)
+			button.text = "%s - 2회 사용시 해금" % Lineup.WEAPONS[weapon_id]["name"]
 			button.disabled = true
 			continue
 		button.pressed.connect(_add_companion.bind(companion_id))
@@ -235,13 +232,17 @@ func _build_synergy_weapons() -> void:
 func _refresh_synergies() -> void:
 	var counts := Lineup.weapon_counts(roster, selected)
 	var active := Lineup.active_synergies(roster, selected)
+	synergy_panel.visible = not counts.is_empty()
 	for weapon_id in RESERVE_WEAPON_ORDER:
 		var heading: Label = synergy_headings[weapon_id]
 		var effect: Label = synergy_effects[weapon_id]
+		var count: int = counts.get(weapon_id, 0)
+		var column := heading.get_parent() as VBoxContainer
+		column.visible = count > 0
 		var enabled := active.has(weapon_id)
 		heading.text = "%s  %s  %d/%d" % [
 			"◆" if enabled else "◇", Lineup.WEAPONS[weapon_id]["name"],
-			counts.get(weapon_id, 0), Lineup.DUPLICATE_THRESHOLD,
+			count, Lineup.DUPLICATE_THRESHOLD,
 		]
 		var color := Color("#ffd685") if enabled else Color("#9aaebb")
 		heading.add_theme_color_override("font_color", color)
@@ -252,17 +253,14 @@ func _refresh_lineup() -> void:
 	var costs := Lineup.cost_breakdown(roster, selected)
 	var used := Lineup.total_cost(costs)
 	_refresh_synergies()
-	budget_label.text = "출전 동료   %d / %d 코스트" % [used, _companion_budget()]
-	if selected.is_empty():
-		budget_label.text += "   ·   단독 출전"
-	reserve_heading.text = "대기 동료"
+	budget_label.text = "Cost : %d / %d" % [used, _companion_budget()]
 	for slot in selected.size():
 		var companion_id := selected[slot]
 		var tile := selected_row.get_child(slot)
 		var button: Button = tile.get_child(0)
 		var weapon_id: String = roster[companion_id]
 		var weapon_name: String = Lineup.WEAPONS[weapon_id]["name"]
-		button.text = "%s · %d 코스트" % [weapon_name, costs[slot]]
+		button.text = "%s - cost %d" % [weapon_name, costs[slot]]
 	for companion_id: String in reserve_buttons:
 		var button: Button = reserve_buttons[companion_id]
 		var weapon_id: String = roster[companion_id]
@@ -272,9 +270,7 @@ func _refresh_lineup() -> void:
 		var candidate_costs := Lineup.cost_breakdown(roster, candidate)
 		var cost: int = candidate_costs.back()
 		var shortfall := maxi(used + cost - _companion_budget(), 0)
-		button.text = "%s · +%d 코스트" % [weapon_name, cost]
-		if shortfall > 0:
-			button.text += "\n%d 코스트 부족" % shortfall
+		button.text = "%s - cost %d" % [weapon_name, cost]
 		button.disabled = shortfall > 0
 		button.modulate.a = 0.55 if button.disabled else 1.0
 	preview.queue_redraw()

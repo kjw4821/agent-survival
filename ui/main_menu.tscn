@@ -40,19 +40,19 @@ horizontal_alignment = 1
 [node name="NewGame" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "New Game"
+text = "게임 시작"
 
 [node name="Continue" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 disabled = true
 tooltip_text = "No saved game available"
-text = "Continue"
+text = "스킬 구성"
 
 [node name="Quit" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Quit"
+text = "종료"
 
 [connection signal="pressed" from="Center/Content/NewGame" to="." method="_start_game"]
 [connection signal="pressed" from="Center/Content/Quit" to="." method="_quit_game"]

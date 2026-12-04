@@ -123,21 +123,16 @@ static func learn(weapon_id: String, window_seconds: float) -> String:
 		fire_payload["range_px"] = Lineup.weapon_range(weapon_id)
 		if _save(_path(weapon_id, "fire"), fire_payload) == OK:
 			if existing_fire == null:
-				messages.append("%s 동료 해금" % name)
-			messages.append("%s %s" % [name, "즉시 발사 성향 적용" if fire_payload.get("always_fire") else "발사 시점 학습 완료"])
+				messages.append("%s 동료 사용 가능" % name)
 		else:
 			messages.append("%s 발사 모델 저장 실패" % name)
-	elif existing_fire == null:
-		messages.append("%s 동료 학습에 필요한 발사·대기 기록 수집 중" % name)
 
 	if target_blocks.size() >= 2:
 		var recent_target := target_blocks.slice(maxi(0, target_blocks.size() - MAX_TRAINING_BLOCKS))
 		var target_payload := _fit_target(_combine_blocks(recent_target, recent_target.size() - 1), recent_target.back())
 		target_payload["weapon_id"] = weapon_id
 		target_payload["range_px"] = Lineup.weapon_range(weapon_id)
-		if _save(_path(weapon_id, "target"), target_payload) == OK:
-			messages.append("%s 표적 선택 학습 완료" % name)
-		else:
+		if _save(_path(weapon_id, "target"), target_payload) != OK:
 			messages.append("%s 표적 모델 저장 실패" % name)
 	return "\n".join(messages)
 

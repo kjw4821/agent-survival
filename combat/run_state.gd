@@ -1,12 +1,13 @@
 extends RefCounted
 
+const Progress = preload("res://combat/skill_progress.gd")
 const ManualFireLog = preload("res://combat/manual_fire_log.gd")
 
 enum PrimaryWeapon { MACHINE_GUN, PISTOL, SHOTGUN, SNIPER }
 
 const ACT_COUNT := 3
 const BOSS_STAGE := 5
-const STARTING_COMPANION_BUDGET := 2
+const STARTING_COMPANION_BUDGET := 2 + 2 # 기본 예산 + 시작 노드
 const STARTING_LEVEL_XP := 20
 const LEVEL_XP_INCREASE := 10
 const HEAL_FRACTION := 0.25
@@ -18,6 +19,9 @@ const WEAPON_INTERVAL_REDUCTION := 0.05
 
 enum Reward { HEAL, ATTACK, MOVE_SPEED, WEAPON_LEVEL }
 
+var skills := Progress.owned(Progress.read())
+var earned_gold := 0
+var gold_notice := ""
 var act := 1
 var stage := 1
 var health := -1
@@ -45,7 +49,11 @@ var _last_logged_weapon := ""
 
 
 func companion_budget() -> int:
-	return STARTING_COMPANION_BUDGET + level - 1
+	return STARTING_COMPANION_BUDGET + level - 1 + int("budget" in skills)
+
+
+func heal_fraction() -> float:
+	return 0.30 if "heal" in skills else HEAL_FRACTION
 
 
 func experience_to_next_level() -> int:
@@ -125,7 +133,7 @@ func apply_reward(reward: Reward) -> void:
 	match reward:
 		Reward.HEAL:
 			heal_cards_used += 1
-			health = mini(max_health, health + ceili(max_health * HEAL_FRACTION))
+			health = mini(max_health, health + ceili(max_health * heal_fraction()))
 		Reward.ATTACK:
 			attack_multiplier += STAT_BONUS
 		Reward.MOVE_SPEED:

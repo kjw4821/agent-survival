@@ -20,8 +20,11 @@ const PRIMARY_WEAPON_IDS := {
 	RunState.PrimaryWeapon.SHOTGUN: "shotgun",
 	RunState.PrimaryWeapon.SNIPER: "sniper",
 }
-const ARENA_SIZE := Vector2(960, 600)
-const BOSS_SPAWN := Vector2(480, 84)
+const ARENA_SIZE := Vector2(1600, 1000)
+const BOSS_SUPPORT_LIMIT := 50
+const BOSS_SUPPORT_ACTIVE_LIMIT := 8
+const BOSS_SUPPORT_INTERVAL := 1.5
+const BOSS_OFFSET := Vector2(0, -216)
 
 @export var stage_duration := 30.0
 @export var spawn_interval := 0.85
@@ -43,7 +46,6 @@ var manual_fire_log: ManualFireLog
 @onready var back_to_briefing: Button = $HUD/Result/Content/BackToBriefing
 
 var field_camera: Camera2D
-var arena_size := ARENA_SIZE
 var elapsed := 0.0
 var spawn_cooldown := 0.0
 var spawned := 0
@@ -54,12 +56,14 @@ var boss_max_health := 0
 
 
 func _ready() -> void:
-	if run.act == 1 and run.stage == 1:
-		_setup_field()
+	_setup_field()
 	_update_experience_hud()
 	if run.health >= 0:
 		player.max_health = run.max_health
 		player.health = run.health
+	elif "health" in run.skills:
+		player.max_health += 5
+		player.health = player.max_health
 	player.speed *= run.move_speed_multiplier
 	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
 	player.weapon.stats = Lineup.WEAPONS[primary_weapon_id]["stats"]
@@ -67,7 +71,8 @@ func _ready() -> void:
 	var offense_upgrades := run.weapon_offense_upgrades()
 	player.weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * run.weapon_reload_upgrades()
 	player.weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
-	player.weapon.damage_multiplier = run.attack_multiplier
+	player.weapon.reload_time_multiplier = 0.95 if "reload" in run.skills else 1.0
+	player.weapon.damage_multiplier = run.attack_multiplier * (1.05 if "damage" in run.skills else 1.0)
 	player.weapon.damage_multiplier *= pow(1.0 + RunState.WEAPON_DAMAGE_BONUS, offense_upgrades)
 	player.weapon.projectiles = $Projectiles
 	manual_fire_log = run.fire_log_for_weapon(primary_weapon_id, Lineup.weapon_range(primary_weapon_id))
@@ -77,10 +82,10 @@ func _ready() -> void:
 	back_to_briefing.pressed.connect(_return_to_briefing)
 	_spawn_companions()
 	if run.stage == RunState.BOSS_STAGE:
-		boss = _add_enemy(EnemyBody.Kind.BOSS, BOSS_SPAWN)
+		boss = _add_enemy(EnemyBody.Kind.BOSS, player.position + BOSS_OFFSET)
 		boss_max_health = ceili(boss.health)
-		boss.defeated.connect(_on_boss_defeated)
-	elif field_camera != null:
+		spawn_cooldown = 5.0
+	elif run.stage_number() == 1:
 		_spawn_wave()
 		spawn_cooldown = 3 * spawn_interval
 	else:
@@ -183,7 +188,7 @@ func _spawn_companions() -> void:
 		if companion.weapon.stats != null and companion.weapon.stats.range_px > 0.0:
 			companion.targeting_range = companion.weapon.stats.range_px
 		companion.weapon.projectiles = $Projectiles
-		companion.weapon.damage_multiplier = run.attack_multiplier
+		companion.weapon.damage_multiplier = run.attack_multiplier * (1.05 if "ally" in run.skills else 1.0)
 		if run.lineup[slot] == Learning.companion_id(weapon_id):
 			var snapshot: Dictionary = run.slot_models[slot] if slot < run.slot_models.size() else {}
 			var fire := ManualFireModel.new()
@@ -213,6 +218,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if run.stage == RunState.BOSS_STAGE:
 		elapsed += delta
+		spawn_cooldown -= delta
+		if spawn_cooldown <= 0.0:
+			spawn_cooldown = BOSS_SUPPORT_INTERVAL
+			if spawned < BOSS_SUPPORT_LIMIT and spawned - kills < BOSS_SUPPORT_ACTIVE_LIMIT:
+				var kind := EnemyBody.Kind.HEAVY if spawned % 3 == 2 else EnemyBody.Kind.RUNNER
+				_add_enemy(kind, _spawn_position(spawned % 4))
+				spawned += 1
 		_update_hud()
 		return
 	elapsed = minf(elapsed + delta, stage_duration)
@@ -221,7 +233,7 @@ func _physics_process(delta: float) -> void:
 		_finish(true)
 		return
 	spawn_cooldown -= delta
-	if spawn_cooldown <= 0.0 and field_camera != null:
+	if spawn_cooldown <= 0.0 and run.stage_number() == 1:
 		_spawn_wave()
 		spawn_cooldown += 3 * spawn_interval
 	elif spawn_cooldown <= 0.0:
@@ -230,24 +242,22 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, arena_size), Color("#101c28"))
-	for x in range(0, int(arena_size.x), 40):
-		draw_line(Vector2(x, 0), Vector2(x, arena_size.y), Color("#1c2b39"))
-	for y in range(0, int(arena_size.y), 40):
-		draw_line(Vector2(0, y), Vector2(arena_size.x, y), Color("#1c2b39"))
-	if field_camera != null:
-		draw_rect(Rect2(Vector2.ZERO, arena_size).grow(-4), Color("#496672"), false, 6)
+	draw_rect(Rect2(Vector2.ZERO, ARENA_SIZE), Color("#101c28"))
+	for x in range(0, int(ARENA_SIZE.x), 40):
+		draw_line(Vector2(x, 0), Vector2(x, ARENA_SIZE.y), Color("#1c2b39"))
+	for y in range(0, int(ARENA_SIZE.y), 40):
+		draw_line(Vector2(0, y), Vector2(ARENA_SIZE.x, y), Color("#1c2b39"))
+	draw_rect(Rect2(Vector2.ZERO, ARENA_SIZE).grow(-4), Color("#496672"), false, 6)
 
 
 func _setup_field() -> void:
-	arena_size = Vector2(1600, 1000)
-	player.position = arena_size * 0.5
-	player.move_bounds = Rect2(Vector2.ZERO, arena_size).grow(-20)
+	player.position = ARENA_SIZE * 0.5
+	player.move_bounds = Rect2(Vector2.ZERO, ARENA_SIZE).grow(-20)
 	field_camera = Camera2D.new()
 	field_camera.limit_left = 0
 	field_camera.limit_top = 0
-	field_camera.limit_right = int(arena_size.x)
-	field_camera.limit_bottom = int(arena_size.y)
+	field_camera.limit_right = int(ARENA_SIZE.x)
+	field_camera.limit_bottom = int(ARENA_SIZE.y)
 	field_camera.drag_horizontal_enabled = true
 	field_camera.drag_vertical_enabled = true
 	player.add_child(field_camera)
@@ -260,7 +270,7 @@ func _spawn_wave() -> void:
 		heading = player.aim
 	var center := field_camera.get_screen_center_position()
 	var half_view := get_viewport_rect().size * 0.5
-	var bounds := Rect2(Vector2.ZERO, arena_size).grow(-26)
+	var bounds := Rect2(Vector2.ZERO, ARENA_SIZE).grow(-26)
 	var edge := -heading
 	var best := -INF
 	for side: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -287,6 +297,8 @@ func _spawn_enemy() -> void:
 
 
 func _enemy_kind(stage: int, order: int) -> EnemyBody.Kind:
+	if run.act == 1 and stage == 2 and order == 12:
+		return EnemyBody.Kind.SPLITTER
 	if stage >= 4 and order % 10 == 0:
 		return EnemyBody.Kind.GUARD
 	var charger_orders: Array[int] = []
@@ -305,17 +317,41 @@ func _add_enemy(kind: EnemyBody.Kind, spawn_at: Vector2) -> EnemyBody:
 	var enemy := ENEMY_SCENE.instantiate() as EnemyBody
 	enemy.configure(kind, player)
 	enemy.position = spawn_at
-	enemy.defeated.connect(_count_kill)
+	if kind == EnemyBody.Kind.BOSS:
+		enemy.defeated.connect(_on_boss_defeated)
+	else:
+		enemy.defeated.connect(_count_kill)
+		if kind == EnemyBody.Kind.SPLITTER:
+			enemy.defeated.connect(_split_enemy.bind(enemy))
 	enemies.add_child(enemy)
 	return enemy
 
 
+func _split_enemy(enemy: EnemyBody) -> void:
+	if finished:
+		return
+	var margin := Vector2(30, 30)
+	var center := enemy.position.clamp(margin, ARENA_SIZE - margin)
+	for index in range(3):
+		var offset := Vector2.UP.rotated(index * TAU / 3) * 18.0
+		_add_enemy(EnemyBody.Kind.RUNNER, center + offset)
+
+
 func _spawn_position(edge: int) -> Vector2:
-	match edge:
-		0: return Vector2(randf_range(28.0, ARENA_SIZE.x - 28.0), 70.0)
-		1: return Vector2(ARENA_SIZE.x - 24.0, randf_range(70.0, ARENA_SIZE.y - 64.0))
-		2: return Vector2(randf_range(28.0, ARENA_SIZE.x - 28.0), ARENA_SIZE.y - 64.0)
-		_: return Vector2(24.0, randf_range(70.0, ARENA_SIZE.y - 64.0))
+	var center := field_camera.get_screen_center_position()
+	var half_view := get_viewport_rect().size * 0.5
+	var bounds := Rect2(Vector2.ZERO, ARENA_SIZE).grow(-28)
+	var sides := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
+	for attempt in range(4):
+		var side: Vector2 = sides[(edge + attempt) % 4]
+		var entry := center + side * (half_view + Vector2(32, 32))
+		if bounds.has_point(entry):
+			var tangent := side.orthogonal()
+			var spread := absf(tangent.dot(half_view)) * 0.8
+			return (entry + tangent * randf_range(-spread, spread)).clamp(bounds.position, bounds.end)
+	# A viewport large enough to show the whole field has no off-screen edge.
+	var fallback: Vector2 = center + sides[edge] * ARENA_SIZE
+	return fallback.clamp(bounds.position, bounds.end)
 
 
 func _count_kill() -> void:
@@ -361,6 +397,14 @@ func _finish(survived: bool) -> void:
 	enemies.process_mode = Node.PROCESS_MODE_DISABLED
 	$Projectiles.process_mode = Node.PROCESS_MODE_DISABLED
 	_update_hud()
+	var gold := kills + (2 * run.stage_number() if survived else 0)
+	var gold_error := RunState.Progress.settle(run.run_id, run.stage_number(), gold)
+	if gold_error == OK:
+		run.earned_gold += gold
+		run.gold_notice = "+%d G" % gold
+	else:
+		run.gold_notice = "골드 정산 저장 실패"
+		push_error("Gold settlement failed: %s" % error_string(gold_error))
 	run.health = player.health
 	run.max_health = player.max_health
 	run.elapsed += elapsed
@@ -377,6 +421,10 @@ func _finish(survived: bool) -> void:
 		summary.text = "전 막 클리어\n%d-%d · %.1f초 생존 · %d기 처치" % [run.act, run.stage, run.elapsed, run.kills]
 	else:
 		summary.text = "패배\n최종 : %d-%d" % [run.act, run.stage]
+	if gold_error == OK:
+		summary.text += "\n이번 전투 +%d G · 이번 회차 %d G" % [gold, run.earned_gold]
+	else:
+		summary.text += "\n골드 정산 저장 실패"
 	if not learning_messages.is_empty():
 		summary.text += "\n" + "\n".join(learning_messages)
 	result.show()

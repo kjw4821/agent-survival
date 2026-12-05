@@ -30,4 +30,8 @@ func load_payload(data: Variant, targeting_range: float, weapon_id: String) -> b
 
 
 func score(distance_ratio: float, health_ratio: float, kind: int) -> float:
-	return weights[0] * distance_ratio + weights[1] * health_ratio + weights[2 + kind]
+	var result := weights[0] * distance_ratio + weights[1] * health_ratio
+	# Older models have no type-specific weight for newly added enemies.
+	if kind >= 0 and 2 + kind < weights.size():
+		result += weights[2 + kind]
+	return result

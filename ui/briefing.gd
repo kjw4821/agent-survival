@@ -29,8 +29,11 @@ var move_animation: Tween
 var moving_button: Button
 
 
+var starting_skills := RunState.Progress.owned(RunState.Progress.read())
+
+
 func _companion_budget() -> int:
-	return run.companion_budget() if run != null else RunState.STARTING_COMPANION_BUDGET
+	return run.companion_budget() if run != null else RunState.STARTING_COMPANION_BUDGET + int("budget" in starting_skills)
 
 
 func _ready() -> void:
@@ -81,12 +84,14 @@ func _ready() -> void:
 		reward_selected = true
 		_refresh_reward_effects()
 		$Center/Content/Title.text = "%d막 보스 클리어 · 다음 막 편성" % run.act
+		$Center/Content/Title.text += " · " + run.gold_notice
 		deploy.grab_focus()
 		return
 	$Center.hide()
 	synergy_panel.hide()
 	$Rest.show()
 	$Rest/Content/Heading.text = "%d막 %d스테이지 클리어" % [run.act, run.stage]
+	$Rest/Content/Heading.text += " · " + run.gold_notice
 	var cards: HBoxContainer = $Rest/Content/Cards
 	var rewards := run.draw_stage_rewards()
 	for index in rewards.size():
@@ -112,7 +117,7 @@ func _configure_reward_card(card: Button, reward: RunState.Reward) -> void:
 	match reward:
 		RunState.Reward.HEAL:
 			reward_name = "체력 회복"
-			effect = "최대 체력의 %d%% 회복" % roundi(RunState.HEAL_FRACTION * 100)
+			effect = "최대 체력의 %d%% 회복" % roundi(run.heal_fraction() * 100)
 		RunState.Reward.ATTACK:
 			reward_name = "범용 공격력 +%d%%" % roundi(RunState.STAT_BONUS * 100)
 			effect = "플레이어 및 동료 공격력 증가"

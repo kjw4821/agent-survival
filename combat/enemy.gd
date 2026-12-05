@@ -4,7 +4,7 @@ signal defeated
 
 const PlayerBody = preload("res://combat/player.gd")
 
-enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS }
+enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS, SPLITTER }
 enum Phase { APPROACH, WARN, DASH, RECOVER }
 
 const DASH_TRIGGER := 180.0
@@ -50,9 +50,14 @@ func configure(enemy_kind: Kind, player: PlayerBody) -> void:
 	elif kind == Kind.GUARD:
 		speed = GUARD_SPEED
 		radius = 24.0
-		health = 40.0
+		health = 60.0
 		contact_damage = 10
 		color = Color("#368e83")
+	elif kind == Kind.SPLITTER:
+		speed = 90.0
+		radius = 17.5
+		health = 30.0
+		color = Color("#b6d957")
 	elif kind == Kind.BOSS:
 		speed = 80.0
 		radius = 32.0
@@ -146,5 +151,9 @@ func _draw() -> void:
 	var body_color := color.lerp(Color.WHITE, hit_flash_remaining / HIT_FLASH_DURATION)
 	draw_circle(Vector2.ZERO, radius, body_color, true, -1.0, true)
 	draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 24, Color("#524665"), 2.0, true)
+	if kind == Kind.SPLITTER:
+		for index in range(3):
+			var point := Vector2.UP.rotated(index * TAU / 3) * 6.5
+			draw_circle(point, 2.5, Color("#465925"), true, -1.0, true)
 	if defense_remaining > 0.0:
 		draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 48, Color("#a5f3ce"), 3.0, true)

@@ -33,9 +33,13 @@ static func owned(state: ConfigFile) -> Array:
 	return state.get_value("profile", "skills", []) if state != null else []
 
 
+static func skills_unlocked(state: ConfigFile) -> bool:
+	return state != null and bool(state.get_value("profile", "skills_unlocked", false))
+
+
 static func purchase(id: String) -> Error:
 	var state := read()
-	if state == null or not SKILLS.has(id):
+	if not skills_unlocked(state) or not SKILLS.has(id):
 		return FAILED
 	var skills := owned(state)
 	var info: Array = SKILLS[id]
@@ -48,12 +52,17 @@ static func purchase(id: String) -> Error:
 	return save(state)
 
 
-static func settle(run_id: String, stage: int, amount: int) -> Error:
+static func settle(run_id: String, stage: int, amount: int, run_ended: bool = false) -> Error:
 	var state := read()
 	if state == null:
 		return FAILED
 	if state.has_section_key("settled", run_id) and int(state.get_value("settled", run_id)) >= stage:
+		if run_ended and not skills_unlocked(state):
+			state.set_value("profile", "skills_unlocked", true)
+			return save(state)
 		return OK
 	state.set_value("settled", run_id, stage)
 	state.set_value("profile", "gold", int(state.get_value("profile", "gold")) + amount)
+	if run_ended:
+		state.set_value("profile", "skills_unlocked", true)
 	return save(state)

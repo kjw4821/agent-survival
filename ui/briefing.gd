@@ -48,6 +48,11 @@ func _ready() -> void:
 	primary_weapon.item_selected.connect(func(_index: int) -> void: preview.queue_redraw())
 	_fill_primary_weapons()
 	if run == null:
+		var title: Label = $Center/Content/Title
+		var title_width := title.get_combined_minimum_size().x
+		for button: Button in [deploy_button, $Center/Content/Back]:
+			button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			button.custom_minimum_size.x = title_width * 3.0
 		roster = Learning.unlocked_roster()
 		var saved := Learning.read_data(Learning.MODEL_DIR.path_join("lineup.json"))
 		if saved.get("version") == 1 and saved.get("slots") is Array:

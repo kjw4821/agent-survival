@@ -398,7 +398,8 @@ func _finish(survived: bool) -> void:
 	$Projectiles.process_mode = Node.PROCESS_MODE_DISABLED
 	_update_hud()
 	var gold := kills + (2 * run.stage_number() if survived else 0)
-	var gold_error := RunState.Progress.settle(run.run_id, run.stage_number(), gold)
+	var run_ended := not survived or (run.stage == RunState.BOSS_STAGE and run.act == RunState.ACT_COUNT)
+	var gold_error := RunState.Progress.settle(run.run_id, run.stage_number(), gold, run_ended)
 	if gold_error == OK:
 		run.earned_gold += gold
 		run.gold_notice = "+%d G" % gold
@@ -410,7 +411,7 @@ func _finish(survived: bool) -> void:
 	run.elapsed += elapsed
 	run.kills += kills
 	var learning_messages := _learn_from_stage(survived)
-	if survived and (run.stage < RunState.BOSS_STAGE or run.act < RunState.ACT_COUNT):
+	if not run_ended:
 		if _open_rest():
 			return
 		result.show()

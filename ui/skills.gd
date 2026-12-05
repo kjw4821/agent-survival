@@ -1,9 +1,13 @@
 extends Control
 
 const Progress = preload("res://combat/skill_progress.gd")
-const BRANCHES := [["생존", "health", "heal"], ["주무기", "damage", "reload"], ["동료 지휘", "ally", "budget"]]
-const COLORS := [Color("#69dab2"), Color("#f5b867"), Color("#7bc2fb")]
-const DIRECTIONS := [Vector2(-1, 0.42), Vector2(0, -0.48), Vector2(1, 0.42)]
+const ICON_SHEET := preload("res://ui/skill_icons.svg")
+const ICON_ORDER := ["root", "health", "heal", "damage", "reload", "ally", "budget"]
+const BRANCHES := [["health", "heal"], ["damage", "reload"], ["ally", "budget"]]
+const COLORS := [Color("#ff666b"), Color("#39eac3"), Color("#bd91ff")]
+const ROOT_OFFSET := Vector2(0, -112)
+const COLUMN_SPACING := 200
+const ROW_SPACING := 112
 var centers := {}
 var acquired: Array = []
 var selected := "root"
@@ -14,22 +18,18 @@ var buttons := {}
 
 
 func _ready() -> void:
+	var title_label: Label = content.get_node("Title")
+	var title_width := title_label.get_combined_minimum_size().x
+	for button: Button in [buy, content.get_node("Back")]:
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.custom_minimum_size.x = title_width
 	graph.draw.connect(_draw_paths)
-	_add_node("root", "초기 코스트 +2", Vector2.ZERO)
+	_add_node("root", "초기 코스트 +2", ROOT_OFFSET)
 	for i in BRANCHES.size():
 		var branch: Array = BRANCHES[i]
-		for tier in [1, 2]:
+		for tier in branch.size():
 			var id: String = branch[tier]
-			_add_node(id, Progress.SKILLS[id][0], DIRECTIONS[i] * 135 * tier)
-		var heading := Label.new()
-		heading.text = branch[0]
-		heading.modulate = COLORS[i]
-		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		graph.add_child(heading)
-		heading.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		heading.offset_left = DIRECTIONS[i].x * 270 - 60
-		heading.offset_top = DIRECTIONS[i].y * 270 + (26 if i != 1 else -32)
-		heading.size = Vector2(120, 24)
+			_add_node(id, Progress.SKILLS[id][0], Vector2((i - 1) * COLUMN_SPACING, tier * ROW_SPACING))
 	buy.pressed.connect(_purchase)
 	content.get_node("Back").pressed.connect(func(): get_tree().change_scene_to_file("res://ui/main_menu.tscn"))
 	_select(selected)
@@ -39,11 +39,17 @@ func _add_node(id: String, title: String, offset: Vector2) -> void:
 	var button := Button.new()
 	graph.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	button.offset_left = offset.x - 65
-	button.offset_right = offset.x + 65
-	button.offset_top = offset.y - 20
-	button.offset_bottom = offset.y + 20
-	button.text = title
+	button.offset_left = offset.x - 28
+	button.offset_right = offset.x + 28
+	button.offset_top = offset.y - 28
+	button.offset_bottom = offset.y + 28
+	var icon := AtlasTexture.new()
+	icon.atlas = ICON_SHEET
+	icon.region = Rect2(ICON_ORDER.find(id) * 40, 0, 40, 40)
+	button.icon = icon
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.tooltip_text = title
+	button.accessibility_name = title
 	button.pressed.connect(_select.bind(id))
 	buttons[id] = button
 	centers[id] = offset
@@ -51,13 +57,18 @@ func _add_node(id: String, title: String, offset: Vector2) -> void:
 
 func _draw_paths() -> void:
 	var origin := graph.size / 2
+	var junction := origin + ROOT_OFFSET / 2
+	var neutral := Color("#647688")
+	graph.draw_line(origin + ROOT_OFFSET, junction, neutral, 2, true)
+	graph.draw_line(junction + Vector2.LEFT * COLUMN_SPACING, junction + Vector2.RIGHT * COLUMN_SPACING, neutral, 2, true)
 	for i in BRANCHES.size():
-		var start := origin
-		for id: String in BRANCHES[i].slice(1):
-			var end: Vector2 = origin + centers[id]
-			var tint: Color = COLORS[i] if id in acquired else Color("#415466")
-			graph.draw_line(start, end, tint, 3, true)
-			start = end
+		var start := junction + Vector2.RIGHT * (i - 1) * COLUMN_SPACING
+		for id: String in BRANCHES[i]:
+			var center: Vector2 = origin + centers[id]
+			var tint: Color = COLORS[i] if id in acquired else neutral
+			graph.draw_line(start, center, tint, 2, true)
+			start = center
+
 
 
 func _style_node(id: String, tint: Color, active: bool) -> void:
@@ -71,6 +82,16 @@ func _style_node(id: String, tint: Color, active: bool) -> void:
 	var hover := box.duplicate() as StyleBoxFlat
 	hover.bg_color = box.bg_color.lightened(0.12)
 	button.add_theme_stylebox_override("hover", hover)
+	var pressed := box.duplicate() as StyleBoxFlat
+	pressed.bg_color = box.bg_color.darkened(0.2)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = tint.lightened(0.35)
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(16)
+	button.add_theme_stylebox_override("focus", focus)
 
 
 func _select(id: String) -> void:
@@ -86,7 +107,7 @@ func _select(id: String) -> void:
 	acquired = skills
 	_style_node("root", Color("#e2d8ae"), true)
 	for i in BRANCHES.size():
-		for key: String in BRANCHES[i].slice(1):
+		for key: String in BRANCHES[i]:
 			var prerequisite: String = Progress.SKILLS[key][3]
 			var available := prerequisite.is_empty() or prerequisite in skills
 			_style_node(key, COLORS[i] if available else Color("#536475"), key in skills)

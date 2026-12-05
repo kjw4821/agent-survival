@@ -59,6 +59,7 @@ func _ready() -> void:
 	player.speed *= run.move_speed_multiplier
 	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
 	player.weapon.stats = Lineup.WEAPONS[primary_weapon_id]["stats"]
+	player.body_color = Lineup.UNIT_COLORS[primary_weapon_id]
 	var offense_upgrades := run.weapon_offense_upgrades()
 	player.weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * run.weapon_reload_upgrades()
 	player.weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
@@ -163,6 +164,7 @@ func _spawn_companions() -> void:
 		var weapon_id: String = run.roster[run.lineup[slot]]
 		var companion := TEST_COMPANION_SCENE.instantiate() as TestCompanion
 		companion.start_angle_degrees = Lineup.slot_angle_degrees(slot, run.lineup.size())
+		companion.body_color = Lineup.UNIT_COLORS[weapon_id]
 		companion.enemies = enemies
 		player.add_child(companion)
 		var synergy: Dictionary = synergies.get(weapon_id, {})
@@ -176,8 +178,13 @@ func _spawn_companions() -> void:
 		companion.weapon.projectiles = $Projectiles
 		companion.weapon.damage_multiplier = run.attack_multiplier
 		if run.lineup[slot] == Learning.companion_id(weapon_id):
-			companion.fire_model = Learning.fire_model(weapon_id)
-			companion.target_model = Learning.target_model(weapon_id)
+			var snapshot: Dictionary = run.slot_models[slot] if slot < run.slot_models.size() else {}
+			var fire := ManualFireModel.new()
+			if fire.load_payload(snapshot.get("fire"), companion.targeting_range, weapon_id):
+				companion.fire_model = fire
+			var target := TargetChoiceModel.new()
+			if target.load_payload(snapshot.get("target"), companion.targeting_range, weapon_id):
+				companion.target_model = target
 			if companion.fire_model == null:
 				push_warning("Learned companion fire model unavailable: " + weapon_id)
 		elif OS.is_debug_build() and run.lineup[slot] == DEBUG_MODEL_COMPANION_ID and weapon_id == ManualFireLog.WEAPON_ID:
@@ -304,9 +311,7 @@ func _finish(survived: bool) -> void:
 	run.max_health = player.max_health
 	run.elapsed += elapsed
 	run.kills += kills
-	var learning_messages := PackedStringArray()
-	if not survived or run.stage == RunState.BOSS_STAGE:
-		learning_messages = _learn_from_act(survived)
+	var learning_messages := _learn_from_stage(survived)
 	if survived and (run.stage < RunState.BOSS_STAGE or run.act < RunState.ACT_COUNT):
 		if _open_rest():
 			return
@@ -324,20 +329,20 @@ func _finish(survived: bool) -> void:
 	back_to_briefing.grab_focus()
 
 
-func _learn_from_act(survived: bool) -> PackedStringArray:
+func _learn_from_stage(survived: bool) -> PackedStringArray:
 	var messages := PackedStringArray()
 	var saved_weapons := PackedStringArray()
 	for log: ManualFireLog in run.manual_fire_logs.values():
 		if log.samples.is_empty() and log.target_choices.is_empty():
 			continue
-		var log_error := log.save(survived, manual_fire_window, run.act)
+		var log_error := log.save(survived, manual_fire_window, run.act, run.stage_number())
 		if log_error == OK:
 			saved_weapons.append(log.weapon_id)
 		else:
 			push_warning("Could not save %s manual fire log: %s" % [log.weapon_id, error_string(log_error)])
 			messages.append("%s 수동 발사 기록 저장 실패" % Lineup.WEAPONS[log.weapon_id]["name"])
 	for weapon_id in saved_weapons:
-		var learning_result := Learning.learn(weapon_id, manual_fire_window)
+		var learning_result := Learning.learn(weapon_id, manual_fire_window, "%s/stage%d" % [run.run_id, run.stage_number()])
 		if not learning_result.is_empty():
 			messages.append(learning_result)
 	return messages

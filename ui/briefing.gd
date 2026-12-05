@@ -12,6 +12,7 @@ const RESERVE_WEAPON_ORDER := ["pistol", "machine_gun", "shotgun", "sniper"]
 @onready var budget_label: Label = $Center/Content/Budget
 @onready var synergy_weapons: VBoxContainer = $Synergy/Layout/Weapons
 @onready var synergy_panel: PanelContainer = $Synergy
+@onready var effects_panel: PanelContainer = $Effects
 @onready var deploy_button: Button = $Center/Content/Deploy
 @onready var preview: Control = $Center/Content/Preview
 @onready var primary_weapon: OptionButton = $Center/Content/WeaponRow/PrimaryWeapon
@@ -20,6 +21,7 @@ var run: RunState
 var reward_selected := false
 var roster := {}
 var selected: Array[String] = []
+var slot_models: Array = []
 var reserve_buttons: Dictionary = {}
 var synergy_headings: Dictionary = {}
 var synergy_effects: Dictionary = {}
@@ -37,11 +39,24 @@ func _ready() -> void:
 	reserve_row.item_rect_changed.connect(_position_synergy_panel)
 	$Center/Content.item_rect_changed.connect(_position_synergy_panel)
 	synergy_panel.resized.connect(_position_synergy_panel)
+	effects_panel.resized.connect(_position_synergy_panel)
 	_position_synergy_panel.call_deferred()
 	preview.draw.connect(_draw_preview)
+	primary_weapon.item_selected.connect(func(_index: int) -> void: preview.queue_redraw())
 	_fill_primary_weapons()
 	if run == null:
 		roster = Learning.unlocked_roster()
+		var saved := Learning.read_data(Learning.MODEL_DIR.path_join("lineup.json"))
+		if saved.get("version") == 1 and saved.get("slots") is Array:
+			for snapshot: Variant in saved.slots:
+				if not snapshot is Dictionary or not snapshot.get("fire") is Dictionary:
+					continue
+				var weapon_id: String = str(snapshot.fire.get("weapon_id", ""))
+				var candidate := selected.duplicate()
+				candidate.append(Learning.companion_id(weapon_id))
+				if Lineup.can_deploy(roster, candidate, _companion_budget()):
+					selected = candidate
+					slot_models.append(snapshot)
 		_build_tiles()
 		$Center/Content/Deploy.grab_focus()
 		return
@@ -49,6 +64,7 @@ func _ready() -> void:
 	roster = run.roster.duplicate()
 	roster.merge(Learning.unlocked_roster(), true)
 	selected = run.lineup.duplicate()
+	slot_models = run.slot_models.duplicate()
 	_build_tiles()
 	$Center/Content/Title.text = "휴식 · 동료 편성"
 	$Center/Content/Back.hide()
@@ -63,6 +79,7 @@ func _ready() -> void:
 	deploy.custom_minimum_size.x = 200.0
 	if run.stage == RunState.BOSS_STAGE:
 		reward_selected = true
+		_refresh_reward_effects()
 		$Center/Content/Title.text = "%d막 보스 클리어 · 다음 막 편성" % run.act
 		deploy.grab_focus()
 		return
@@ -117,22 +134,33 @@ func _configure_reward_card(card: Button, reward: RunState.Reward) -> void:
 				_:
 					effect = "레벨 %d에서 재장전 단축" % (next_level + 1)
 	card.text = "%s\n%s" % [reward_name, effect]
-	card.pressed.connect(_choose_reward.bind(reward, reward_name))
+	card.pressed.connect(_choose_reward.bind(reward))
 
 
-func _choose_reward(reward: RunState.Reward, reward_name: String) -> void:
+func _choose_reward(reward: RunState.Reward) -> void:
 	if run == null or reward_selected:
 		return
 	reward_selected = true
 	run.apply_reward(reward)
 	primary_weapon.clear()
 	_fill_primary_weapons()
-	$Center/Content/Loadout.text = "%s 선택 · 체력 %d / %d" % [reward_name, run.health, run.max_health]
-	$Center/Content/Loadout.show()
+	_refresh_reward_effects()
 	$Rest.hide()
 	$Center.show()
 	synergy_panel.visible = not selected.is_empty()
 	$Center/Content/Deploy.grab_focus()
+
+
+func _refresh_reward_effects() -> void:
+	var lines := PackedStringArray()
+	if run.attack_multiplier > 1.0:
+		lines.append("범용 공격력 +%d%%" % roundi((run.attack_multiplier - 1.0) * 100))
+	if run.move_speed_multiplier > 1.0:
+		lines.append("이동속도 +%d%%" % roundi((run.move_speed_multiplier - 1.0) * 100))
+	if run.heal_cards_used > 0:
+		lines.append("체력 회복 %d회" % run.heal_cards_used)
+	$Effects/Layout/Bonuses.text = "\n".join(lines)
+	effects_panel.visible = not lines.is_empty()
 
 
 func _build_tiles() -> void:
@@ -168,6 +196,11 @@ func _add_companion(companion_id: String) -> void:
 	candidate.append(companion_id)
 	if not Lineup.can_deploy(roster, candidate, _companion_budget()):
 		return
+	var pool := Learning.model_pool(roster[companion_id])
+	if pool.is_empty():
+		return
+	slot_models.append(pool.pick_random())
+	Learning.save_slots(slot_models)
 	_stop_move()
 	var source: Button = reserve_buttons[companion_id]
 	var start := source.global_position
@@ -191,6 +224,8 @@ func _add_companion(companion_id: String) -> void:
 func _remove_companion(tile: Control) -> void:
 	_stop_move()
 	selected.remove_at(tile.get_index())
+	slot_models.remove_at(tile.get_index())
+	Learning.save_slots(slot_models)
 	selected_row.remove_child(tile)
 	tile.queue_free()
 	_refresh_lineup()
@@ -212,6 +247,7 @@ func _position_synergy_panel() -> void:
 	if reserve_row.is_visible_in_tree():
 		bottom = minf(bottom, reserve_row.get_global_rect().position.y)
 	synergy_panel.position.y = maxf(12.0, bottom - global_position.y - synergy_panel.size.y - 8.0)
+	effects_panel.position.y = maxf(12.0, bottom - global_position.y - effects_panel.size.y - 8.0)
 
 
 func _build_synergy_weapons() -> void:
@@ -280,12 +316,15 @@ func _draw_preview() -> void:
 	var center := preview.size / 2.0
 	var radius := 39.0
 	preview.draw_arc(center, radius, 0.0, TAU, 48, Color("#526579"), 1.0, true)
-	preview.draw_circle(center, 9.0, Color("#82d6ed"), true, -1.0, true)
+	var primary_id: String = Arena.PRIMARY_WEAPON_IDS.get(primary_weapon.get_selected_id(), "machine_gun")
+	preview.draw_circle(center, 9.0, Lineup.UNIT_COLORS[primary_id], true, -1.0, true)
+	preview.draw_circle(center, 8.0, Color.WHITE, false, 2.0, true)
 	var font := get_theme_default_font()
 	for index in selected.size():
 		var angle := deg_to_rad(Lineup.slot_angle_degrees(index, selected.size()))
 		var point := center + Vector2.from_angle(angle) * radius
-		preview.draw_circle(point, 10.0, Color("#f4bf68"), true, -1.0, true)
+		var weapon_id: String = roster[selected[index]]
+		preview.draw_circle(point, 10.0, Lineup.UNIT_COLORS[weapon_id], true, -1.0, true)
 		preview.draw_string(font, point + Vector2(-4, 5), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#101c28"))
 
 
@@ -304,6 +343,8 @@ func _deploy() -> void:
 		return
 	arena.run.roster = roster.duplicate()
 	arena.run.lineup = selected.duplicate()
+	arena.run.slot_models = slot_models.duplicate()
+	Learning.save_slots(slot_models)
 	arena.run.primary_weapon = primary_weapon.get_selected_id() as RunState.PrimaryWeapon
 	if run != null:
 		arena.run.advance_stage()

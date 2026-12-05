@@ -5,6 +5,7 @@ signal manual_fire_opportunity
 signal manual_shot_fired(direction: Vector2)
 
 const Weapon = preload("res://combat/weapon.gd")
+const Lineup = preload("res://combat/companion_lineup.gd")
 const BODY_RADIUS := 15.0
 const MOVE_BOUNDS := Rect2(16, 66, 928, 481)
 const HIT_INTERVAL := 0.65
@@ -16,6 +17,7 @@ const HIT_INTERVAL := 0.65
 @onready var health := max_health
 
 var aim := Vector2.RIGHT
+var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var hit_cooldown := 0.0
 
 
@@ -49,7 +51,8 @@ func take_damage(amount: int) -> void:
 
 
 func _draw() -> void:
-	var color := Color("#7ce5de") if hit_cooldown <= 0.0 else Color("#eefaff")
+	var color := body_color if hit_cooldown <= 0.0 else body_color.lerp(Color.WHITE, 0.55)
 	draw_line(Vector2.ZERO, aim * 25.0, Color("#d8fff9"), 7.0, true)
 	draw_circle(Vector2.ZERO, BODY_RADIUS, color, true, -1.0, true)
+	draw_circle(Vector2.ZERO, BODY_RADIUS - 1.0, Color.WHITE, false, 2.0, true)
 	draw_circle(Vector2.ZERO, 6.0, Color("#284a59"), true, -1.0, true)

@@ -23,6 +23,7 @@ var stage := 1
 var health := -1
 var max_health := 0
 var attack_multiplier := 1.0
+var heal_cards_used := 0
 var move_speed_multiplier := 1.0
 var elapsed := 0.0
 var kills := 0
@@ -36,6 +37,7 @@ var weapon_level: int:
 	set(value):
 		weapon_levels[primary_weapon] = value
 var roster: Dictionary = {}
+var slot_models: Array = []
 var lineup: Array[String] = []
 var run_id := Crypto.new().generate_random_bytes(16).hex_encode()
 var manual_fire_logs: Dictionary = {}
@@ -62,10 +64,10 @@ func stage_number() -> int:
 
 
 func advance_stage() -> void:
+	manual_fire_logs.clear()
+	_last_logged_weapon = ""
 	if stage == BOSS_STAGE:
 		act += 1
-		manual_fire_logs.clear()
-		_last_logged_weapon = ""
 		stage = 1
 	else:
 		stage += 1
@@ -122,6 +124,7 @@ func draw_stage_rewards() -> Array[Reward]:
 func apply_reward(reward: Reward) -> void:
 	match reward:
 		Reward.HEAL:
+			heal_cards_used += 1
 			health = mini(max_health, health + ceili(max_health * HEAL_FRACTION))
 		Reward.ATTACK:
 			attack_multiplier += STAT_BONUS

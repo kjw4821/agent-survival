@@ -6,6 +6,8 @@ const SCHEMA_VERSION := 1
 const LOG_DIRECTORY := "user://manual_fire_logs"
 const ACT_LOG_DIRECTORY := LOG_DIRECTORY + "/acts"
 
+const STAGE_LOG_DIRECTORY := LOG_DIRECTORY + "/stages"
+
 var weapon_id := WEAPON_ID
 var range_px := RANGE_PX
 var run_id := Crypto.new().generate_random_bytes(16).hex_encode()
@@ -54,14 +56,14 @@ func reset_shot_history() -> void:
 	_last_shot_at = -1.0
 
 
-func save(survived: bool, window_seconds: float, act: int) -> Error:
+func save(survived: bool, window_seconds: float, act: int, stage_number: int) -> Error:
 	if samples.is_empty() and target_choices.is_empty():
 		return OK
-	var directory := ProjectSettings.globalize_path(ACT_LOG_DIRECTORY)
+	var directory := ProjectSettings.globalize_path(STAGE_LOG_DIRECTORY)
 	var error := DirAccess.make_dir_recursive_absolute(directory)
 	if error != OK:
 		return error
-	var filename := "%s_act%d_%s" % [run_id, act, weapon_id]
+	var filename := "%s_stage%d_%s" % [run_id, stage_number, weapon_id]
 	var path := directory.path_join(filename + ".json")
 	if FileAccess.file_exists(path):
 		return OK
@@ -73,6 +75,7 @@ func save(survived: bool, window_seconds: float, act: int) -> Error:
 		"schema_version": SCHEMA_VERSION,
 		"run_id": run_id,
 		"act": act,
+		"stage_number": stage_number,
 		"saved_at": Time.get_unix_time_from_system(),
 		"weapon_id": weapon_id,
 		"range_px": range_px,

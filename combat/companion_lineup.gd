@@ -13,6 +13,12 @@ const WEAPONS := {
 	"shotgun": {"name": "샷건", "cost": 2, "stats": preload("res://combat/shotgun.tres")},
 	"sniper": {"name": "저격총", "cost": 2, "stats": preload("res://combat/sniper.tres")},
 }
+const UNIT_COLORS := {
+	"pistol": Color("#78caff"),
+	"machine_gun": Color("#55d9ba"),
+	"shotgun": Color("#ffa45e"),
+	"sniper": Color("#c6a2ff"),
+}
 const DEBUG_ROSTER := {
 	"test-1": "machine_gun",
 	"test-2": "machine_gun",

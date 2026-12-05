@@ -9,7 +9,10 @@ func load_model(path: String, targeting_range: float, weapon_id := "machine_gun"
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return false
-	var data: Variant = JSON.parse_string(file.get_as_text())
+	return load_payload(JSON.parse_string(file.get_as_text()), targeting_range, weapon_id)
+
+
+func load_payload(data: Variant, targeting_range: float, weapon_id: String) -> bool:
 	if not data is Dictionary:
 		return false
 	if data.get("schema_version") != 1 or data.get("weapon_id") != weapon_id:

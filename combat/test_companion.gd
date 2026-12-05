@@ -2,6 +2,7 @@ extends Node2D
 
 const EnemyBody = preload("res://combat/enemy.gd")
 const Weapon = preload("res://combat/weapon.gd")
+const Lineup = preload("res://combat/companion_lineup.gd")
 const ManualFireModel = preload("res://combat/manual_fire_model.gd")
 const TargetChoiceModel = preload("res://combat/target_choice_model.gd")
 const MAX_MODEL_WAIT := 1.0
@@ -19,6 +20,7 @@ var enemies: Node2D
 var target: EnemyBody
 var target_scan_remaining := 0.0
 var aim := Vector2.RIGHT
+var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var fire_model: ManualFireModel
 var target_model: TargetChoiceModel
 var _nearest_enemy: EnemyBody
@@ -126,5 +128,5 @@ func _find_target() -> EnemyBody:
 
 func _draw() -> void:
 	draw_line(Vector2.ZERO, aim * 19.0, Color("#ffe1a4"), 4.0, true)
-	draw_circle(Vector2.ZERO, 11.0, Color("#f4bf68"), true, -1.0, true)
+	draw_circle(Vector2.ZERO, 11.0, body_color, true, -1.0, true)
 	draw_circle(Vector2.ZERO, 5.0, Color("#624422"), true, -1.0, true)

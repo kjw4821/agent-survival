@@ -34,15 +34,38 @@ static func target_model(weapon_id: String) -> TargetModel:
 static func unlocked_roster() -> Dictionary:
 	var roster := {}
 	for weapon_id: String in Lineup.WEAPONS:
-		if fire_model(weapon_id) != null:
+		if not model_pool(weapon_id).is_empty():
 			roster[companion_id(weapon_id)] = weapon_id
 	return roster
+
+
+static func read_data(path: String) -> Dictionary:
+	if FileAccess.file_exists(path):
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Dictionary:
+			return data
+	return {}
+
+
+static func model_pool(weapon_id: String) -> Array:
+	var stored := read_data(_path(weapon_id, "pool"))
+	if stored.get("version") == 1 and stored.get("models") is Array:
+		return stored.models
+	if fire_model(weapon_id) == null:
+		return []
+	return [{"id": "legacy", "fire": read_data(_path(weapon_id, "fire")),
+		"target": read_data(_path(weapon_id, "target"))}]
+
+
+static func save_slots(slots: Array) -> void:
+	if _save(MODEL_DIR.path_join("lineup.json"), {"version": 1, "slots": slots}) != OK:
+		push_warning("Could not save companion lineup")
 
 
 static func _read_blocks() -> Array[Dictionary]:
 	var blocks: Array[Dictionary] = []
 	var keys := {}
-	for path in [Log.LOG_DIRECTORY, Log.ACT_LOG_DIRECTORY]:
+	for path in [Log.LOG_DIRECTORY, Log.ACT_LOG_DIRECTORY, Log.STAGE_LOG_DIRECTORY]:
 		var directory := DirAccess.open(path)
 		if directory == null:
 			continue
@@ -61,7 +84,10 @@ static func _read_blocks() -> Array[Dictionary]:
 				continue
 			var block_id: String = run_id
 			var saved_at := 0.0
-			if path == Log.ACT_LOG_DIRECTORY:
+			if path == Log.STAGE_LOG_DIRECTORY:
+				block_id = "%s/stage%d" % [run_id, int(data.stage_number)]
+				saved_at = float(data.saved_at)
+			elif path == Log.ACT_LOG_DIRECTORY:
 				var act: Variant = data.get("act")
 				if not _number(act) or act != int(act) or act < 1 or act > 3:
 					continue
@@ -98,7 +124,7 @@ static func locked_label(weapon_id: String, counts: Dictionary) -> String:
 	return "%s · 학습 준비 중\n유효 기록 %d개" % [name, count]
 
 
-static func learn(weapon_id: String, window_seconds: float) -> String:
+static func learn(weapon_id: String, window_seconds: float, block_id: String) -> String:
 	var name: String = Lineup.WEAPONS[weapon_id]["name"]
 	var messages := PackedStringArray()
 	var fire_blocks: Array[Dictionary] = []
@@ -115,25 +141,36 @@ static func learn(weapon_id: String, window_seconds: float) -> String:
 		if target_rows.size() >= TARGET_ROWS_PER_BLOCK:
 			target_blocks.append({"id": data.block_id, "rows": target_rows})
 
-	var existing_fire := fire_model(weapon_id)
+	var pool := model_pool(weapon_id)
+	if not pool.is_empty() and pool.back().get("id") == block_id:
+		return ""
+	var previous: Dictionary = {} if pool.is_empty() else pool.back()
+	var snapshot := previous.duplicate(true)
+	var updated := false
 	var recent_fire := fire_blocks.slice(maxi(0, fire_blocks.size() - MAX_TRAINING_BLOCKS))
-	var fire_payload := _train_fire(recent_fire, window_seconds, existing_fire == null)
-	if not fire_payload.is_empty():
-		fire_payload["weapon_id"] = weapon_id
-		fire_payload["range_px"] = Lineup.weapon_range(weapon_id)
-		if _save(_path(weapon_id, "fire"), fire_payload) == OK:
-			if existing_fire == null:
-				messages.append("%s 동료 사용 가능" % name)
-		else:
-			messages.append("%s 발사 모델 저장 실패" % name)
-
-	if target_blocks.size() >= 2:
-		var recent_target := target_blocks.slice(maxi(0, target_blocks.size() - MAX_TRAINING_BLOCKS))
-		var target_payload := _fit_target(_combine_blocks(recent_target, recent_target.size() - 1), recent_target.back())
-		target_payload["weapon_id"] = weapon_id
-		target_payload["range_px"] = Lineup.weapon_range(weapon_id)
-		if _save(_path(weapon_id, "target"), target_payload) != OK:
-			messages.append("%s 표적 모델 저장 실패" % name)
+	if not recent_fire.is_empty() and recent_fire.back().id == block_id:
+		var payload := _train_fire(recent_fire, window_seconds, true)
+		if not payload.is_empty():
+			payload["weapon_id"] = weapon_id
+			payload["range_px"] = Lineup.weapon_range(weapon_id)
+			snapshot["fire"] = payload
+			updated = true
+	if target_blocks.size() >= 2 and target_blocks.back().id == block_id and snapshot.has("fire"):
+		var recent := target_blocks.slice(maxi(0, target_blocks.size() - MAX_TRAINING_BLOCKS))
+		var payload := _fit_target(_combine_blocks(recent, recent.size() - 1), recent.back())
+		payload["weapon_id"] = weapon_id
+		payload["range_px"] = Lineup.weapon_range(weapon_id)
+		snapshot["target"] = payload
+		updated = true
+	if updated:
+		snapshot["id"] = block_id
+		pool.append(snapshot)
+		if pool.size() > 5:
+			pool.pop_front()
+		if _save(_path(weapon_id, "pool"), {"version": 1, "models": pool}) != OK:
+			push_warning("Could not save companion pool: " + weapon_id)
+		elif previous.is_empty():
+			messages.append("%s 동료 사용 가능" % name)
 	return "\n".join(messages)
 
 

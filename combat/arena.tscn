@@ -41,11 +41,12 @@ mouse_filter = 2
 show_percentage = false
 
 [node name="Health" type="ProgressBar" parent="HUD"]
-anchor_right = 1.0
-offset_left = 28.0
-offset_top = 36.0
-offset_right = -28.0
-offset_bottom = 48.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -26.0
+offset_right = 156.0
+offset_bottom = -16.0
 mouse_filter = 2
 theme_override_styles/fill = SubResource("HealthFill")
 show_percentage = false

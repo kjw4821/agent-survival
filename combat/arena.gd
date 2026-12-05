@@ -42,6 +42,8 @@ var manual_fire_log: ManualFireLog
 @onready var summary: Label = $HUD/Result/Content/Summary
 @onready var back_to_briefing: Button = $HUD/Result/Content/BackToBriefing
 
+var field_camera: Camera2D
+var arena_size := ARENA_SIZE
 var elapsed := 0.0
 var spawn_cooldown := 0.0
 var spawned := 0
@@ -52,6 +54,8 @@ var boss_max_health := 0
 
 
 func _ready() -> void:
+	if run.act == 1 and run.stage == 1:
+		_setup_field()
 	_update_experience_hud()
 	if run.health >= 0:
 		player.max_health = run.max_health
@@ -76,6 +80,9 @@ func _ready() -> void:
 		boss = _add_enemy(EnemyBody.Kind.BOSS, BOSS_SPAWN)
 		boss_max_health = ceili(boss.health)
 		boss.defeated.connect(_on_boss_defeated)
+	elif field_camera != null:
+		_spawn_wave()
+		spawn_cooldown = 3 * spawn_interval
 	else:
 		_spawn_enemy()
 		_spawn_enemy()
@@ -214,17 +221,64 @@ func _physics_process(delta: float) -> void:
 		_finish(true)
 		return
 	spawn_cooldown -= delta
-	if spawn_cooldown <= 0.0:
+	if spawn_cooldown <= 0.0 and field_camera != null:
+		_spawn_wave()
+		spawn_cooldown += 3 * spawn_interval
+	elif spawn_cooldown <= 0.0:
 		_spawn_enemy()
 		spawn_cooldown += spawn_interval
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, ARENA_SIZE), Color("#101c28"))
-	for x in range(0, int(ARENA_SIZE.x), 40):
-		draw_line(Vector2(x, 0), Vector2(x, ARENA_SIZE.y), Color("#1c2b39"))
-	for y in range(0, int(ARENA_SIZE.y), 40):
-		draw_line(Vector2(0, y), Vector2(ARENA_SIZE.x, y), Color("#1c2b39"))
+	draw_rect(Rect2(Vector2.ZERO, arena_size), Color("#101c28"))
+	for x in range(0, int(arena_size.x), 40):
+		draw_line(Vector2(x, 0), Vector2(x, arena_size.y), Color("#1c2b39"))
+	for y in range(0, int(arena_size.y), 40):
+		draw_line(Vector2(0, y), Vector2(arena_size.x, y), Color("#1c2b39"))
+	if field_camera != null:
+		draw_rect(Rect2(Vector2.ZERO, arena_size).grow(-4), Color("#496672"), false, 6)
+
+
+func _setup_field() -> void:
+	arena_size = Vector2(1600, 1000)
+	player.position = arena_size * 0.5
+	player.move_bounds = Rect2(Vector2.ZERO, arena_size).grow(-20)
+	field_camera = Camera2D.new()
+	field_camera.limit_left = 0
+	field_camera.limit_top = 0
+	field_camera.limit_right = int(arena_size.x)
+	field_camera.limit_bottom = int(arena_size.y)
+	field_camera.drag_horizontal_enabled = true
+	field_camera.drag_vertical_enabled = true
+	player.add_child(field_camera)
+	field_camera.force_update_scroll()
+
+
+func _spawn_wave() -> void:
+	var heading := player.velocity.normalized()
+	if heading.is_zero_approx():
+		heading = player.aim
+	var center := field_camera.get_screen_center_position()
+	var half_view := get_viewport_rect().size * 0.5
+	var bounds := Rect2(Vector2.ZERO, arena_size).grow(-26)
+	var edge := -heading
+	var best := -INF
+	for side: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var entry := center + side * (half_view + Vector2(32, 32))
+		var score := -side.dot(heading)
+		if bounds.has_point(entry) and score > best:
+			best = score
+			edge = side
+	var entry_center := center + edge * (half_view + Vector2(32, 32))
+	for offset: float in [-28.0, 28.0]:
+		var point := entry_center + edge.orthogonal() * offset
+		_add_enemy(EnemyBody.Kind.RUNNER, point.clamp(bounds.position, bounds.end))
+	for angle: float in [0.0, PI / 2, -PI / 2, PI]:
+		var point := player.position + heading.rotated(angle) * 260.0
+		if bounds.has_point(point):
+			_add_enemy(EnemyBody.Kind.HEAVY, point)
+			break
+	spawned += 3
 
 
 func _spawn_enemy() -> void:

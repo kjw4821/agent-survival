@@ -7,7 +7,6 @@ signal manual_shot_fired(direction: Vector2)
 const Weapon = preload("res://combat/weapon.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
 const BODY_RADIUS := 15.0
-const MOVE_BOUNDS := Rect2(16, 66, 928, 481)
 const HIT_INTERVAL := 0.65
 
 @export var speed := 265.0
@@ -16,6 +15,7 @@ const HIT_INTERVAL := 0.65
 @onready var weapon: Weapon = $Weapon
 @onready var health := max_health
 
+var move_bounds := Rect2(16, 66, 928, 481)
 var aim := Vector2.RIGHT
 var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var hit_cooldown := 0.0
@@ -30,7 +30,7 @@ func _physics_process(delta: float) -> void:
 	hit_cooldown = maxf(0.0, hit_cooldown - delta)
 	velocity = Input.get_vector("move_left", "move_right", "move_up", "move_down") * speed
 	move_and_slide()
-	position = position.clamp(MOVE_BOUNDS.position, MOVE_BOUNDS.end)
+	position = position.clamp(move_bounds.position, move_bounds.end)
 
 	var cursor_direction := get_global_mouse_position() - global_position
 	if not cursor_direction.is_zero_approx():

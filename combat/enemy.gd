@@ -7,6 +7,8 @@ const PlayerBody = preload("res://combat/player.gd")
 enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS, SPLITTER, BOSS_FRAGMENT }
 enum Phase { APPROACH, WARN, DASH, RECOVER }
 
+const BOSS_FRAGMENT_MAX_HEALTH := 250
+
 const DASH_TRIGGER := 180.0
 const DASH_SPEED := 420.0
 const DASH_TIME := 0.45
@@ -77,7 +79,7 @@ func configure(enemy_kind: Kind, player: PlayerBody) -> void:
 		color = Color("#e05f68")
 	elif kind == Kind.BOSS_FRAGMENT:
 		radius = 16.0
-		health = 250.0
+		health = float(BOSS_FRAGMENT_MAX_HEALTH)
 		color = Color("#b6d957")
 		rim_color = BOSS_RIM_COLORS[2]
 		boss_mark_count = 1

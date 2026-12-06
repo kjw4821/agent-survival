@@ -19,6 +19,7 @@ var move_bounds := Rect2(16, 66, 928, 481)
 var aim := Vector2.RIGHT
 var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var hit_cooldown := 0.0
+var incoming_damage_multiplier := 1.0
 var suppress_fire_until_release := false
 
 
@@ -48,7 +49,7 @@ func _physics_process(delta: float) -> void:
 func take_damage(amount: int) -> void:
 	if health <= 0 or hit_cooldown > 0.0:
 		return
-	health = maxi(0, health - amount)
+	health = maxi(0, health - roundi(amount * incoming_damage_multiplier))
 	SoundEffects.play("player_hit")
 	hit_cooldown = HIT_INTERVAL
 	if health == 0:

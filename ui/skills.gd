@@ -2,12 +2,17 @@ extends Control
 
 const Progress = preload("res://combat/skill_progress.gd")
 const ICON_SHEET := preload("res://ui/skill_icons.svg")
-const ICON_ORDER := ["root", "health", "heal", "damage", "reload", "ally", "budget"]
-const BRANCHES := [["health", "heal"], ["damage", "reload"], ["ally", "budget"]]
+const ICON_ORDER := ["root", "health", "heal", "damage", "reload", "ally", "budget",
+	"regeneration", "rapid_fire", "veteran_ally", "adaptation", "weapon_maintenance", "review"]
+const BRANCHES := [
+	["health", "heal", "regeneration", "adaptation"],
+	["damage", "reload", "rapid_fire", "weapon_maintenance"],
+	["ally", "budget", "veteran_ally", "review"],
+]
 const COLORS := [Color("#ff666b"), Color("#39eac3"), Color("#bd91ff")]
-const ROOT_OFFSET := Vector2(0, -112)
+const ROOT_OFFSET := Vector2(0, -128)
 const COLUMN_SPACING := 200
-const ROW_SPACING := 112
+const ROW_SPACING := 64
 var centers := {}
 var acquired: Array = []
 var selected := "root"
@@ -30,7 +35,7 @@ func _ready() -> void:
 		var branch: Array = BRANCHES[i]
 		for tier in branch.size():
 			var id: String = branch[tier]
-			_add_node(id, Progress.SKILLS[id][0], Vector2((i - 1) * COLUMN_SPACING, tier * ROW_SPACING))
+			_add_node(id, Progress.SKILLS[id][0], ROOT_OFFSET + Vector2((i - 1) * COLUMN_SPACING, (tier + 1) * ROW_SPACING))
 	buy.pressed.connect(_purchase)
 	content.get_node("Back").pressed.connect(func(): get_tree().change_scene_to_file("res://ui/main_menu.tscn"))
 	_select(selected)
@@ -57,7 +62,7 @@ func _add_node(id: String, title: String, offset: Vector2) -> void:
 
 func _draw_paths() -> void:
 	var origin := graph.size / 2
-	var junction := origin + ROOT_OFFSET / 2
+	var junction := origin + ROOT_OFFSET + Vector2.DOWN * ROW_SPACING / 2
 	var neutral := Color("#647688")
 	graph.draw_line(origin + ROOT_OFFSET, junction, neutral, 2, true)
 	graph.draw_line(junction + Vector2.LEFT * COLUMN_SPACING, junction + Vector2.RIGHT * COLUMN_SPACING, neutral, 2, true)
@@ -108,7 +113,7 @@ func _select(id: String) -> void:
 	_style_node("root", Color("#e2d8ae"), true)
 	for i in BRANCHES.size():
 		for key: String in BRANCHES[i]:
-			var prerequisite: String = Progress.SKILLS[key][3]
+			var prerequisite: String = Progress.SKILLS[key][2]
 			var available := prerequisite.is_empty() or prerequisite in skills
 			_style_node(key, COLORS[i] if available else Color("#536475"), key in skills)
 	graph.queue_redraw()
@@ -118,16 +123,17 @@ func _select(id: String) -> void:
 		buy.disabled = true
 		return
 	var info: Array = Progress.SKILLS[id]
-	var locked: bool = info[3] != "" and info[3] not in skills
+	var locked: bool = info[2] != "" and info[2] not in skills
+	var cost := Progress.skill_cost(id)
 	content.get_node("Detail").text = info[1]
-	buy.text = "습득 · %d G" % info[2]
+	buy.text = "습득 · %d G" % cost
 	if id in skills:
 		buy.text = "습득 완료"
 	elif locked:
 		buy.text = "선행 스킬 필요"
-	elif gold < int(info[2]):
+	elif gold < cost:
 		buy.text += " · 골드 부족"
-	buy.disabled = id in skills or locked or gold < int(info[2])
+	buy.disabled = id in skills or locked or gold < cost
 
 
 func _purchase() -> void:

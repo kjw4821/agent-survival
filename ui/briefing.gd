@@ -129,8 +129,8 @@ func _fill_primary_weapons() -> void:
 	for weapon: RunState.PrimaryWeapon in Arena.PRIMARY_WEAPON_IDS:
 		var weapon_id: String = Arena.PRIMARY_WEAPON_IDS[weapon]
 		var title: String = Lineup.WEAPONS[weapon_id]["name"]
-		if run != null and (weapon == RunState.PrimaryWeapon.MACHINE_GUN or weapon == RunState.PrimaryWeapon.PISTOL):
-			title += " · Lv.%d" % run.level_for_weapon(weapon)
+		var level := run.level_for_weapon(weapon) if run != null else RunState.starting_weapon_level(starting_skills)
+		title += " · Lv.%d" % level
 		primary_weapon.add_item(title, weapon)
 	var active_weapon := RunState.PrimaryWeapon.MACHINE_GUN if run == null else run.primary_weapon
 	primary_weapon.select(primary_weapon.get_item_index(active_weapon))
@@ -151,18 +151,10 @@ func _configure_reward_card(card: Button, reward: RunState.Reward) -> void:
 			effect = "플레이어 이동속도 증가"
 		RunState.Reward.WEAPON_LEVEL:
 			var next_level := run.weapon_level + 1
-			var weapon_name: String = Lineup.WEAPONS[Arena.PRIMARY_WEAPON_IDS[run.primary_weapon]]["name"]
+			var weapon_id: String = Arena.PRIMARY_WEAPON_IDS[run.primary_weapon]
+			var weapon_name: String = Lineup.WEAPONS[weapon_id]["name"]
 			reward_name = "%s Lv.%d → Lv.%d" % [weapon_name, run.weapon_level, next_level]
-			match next_level:
-				2, 5:
-					effect = "재장전 시간 −%.1f초" % RunState.WEAPON_RELOAD_REDUCTION
-				3, 6:
-					effect = "탄환 피해 +%d%% · 발사 간격 −%d%%" % [
-						roundi(RunState.WEAPON_DAMAGE_BONUS * 100),
-						roundi(RunState.WEAPON_INTERVAL_REDUCTION * 100),
-					]
-				_:
-					effect = "레벨 %d에서 재장전 단축" % (next_level + 1)
+			effect = RunState.WEAPON_UPGRADES[weapon_id][next_level - 1]["text"]
 	card.text = "%s\n%s" % [reward_name, effect]
 	card.set_meta("custom_press_sound", true)
 	card.pressed.connect(_choose_reward.bind(reward))
@@ -382,7 +374,7 @@ func _update_preview_weapons() -> void:
 		preview_loadout = loadout
 		var skills := run.skills if run != null else starting_skills
 		var attack := run.attack_multiplier if run != null else 1.0
-		var level := run.level_for_weapon(primary) if run != null else 1
+		var level := run.level_for_weapon(primary) if run != null else RunState.starting_weapon_level(skills)
 		var synergies := Lineup.active_synergies(roster, selected)
 		for slot in loadout.size():
 			var weapon := Weapon.new()

@@ -12,10 +12,42 @@ const STARTING_LEVEL_XP := 20
 const LEVEL_XP_INCREASE := 10
 const HEAL_FRACTION := 0.25
 const STAT_BONUS := 0.05
-const MAX_WEAPON_LEVEL := 6
-const WEAPON_RELOAD_REDUCTION := 0.2
-const WEAPON_DAMAGE_BONUS := 0.05
-const WEAPON_INTERVAL_REDUCTION := 0.05
+const MAX_WEAPON_LEVEL := 5
+const STARTING_WEAPON_LEVEL := 0
+const STANDARD_WEAPON_UPGRADES := [
+	{"reload": 0.2, "text": "재장전 시간 −0.2초"},
+	{"interval": 0.95, "damage": 1.05, "text": "탄환 피해 +5% · 발사 간격 −5%"},
+]
+const WEAPON_UPGRADES := {
+	"pistol": [
+		STANDARD_WEAPON_UPGRADES[0],
+		STANDARD_WEAPON_UPGRADES[1],
+		STANDARD_WEAPON_UPGRADES[0],
+		STANDARD_WEAPON_UPGRADES[1],
+		{"damage": 1.1, "hits": 1, "ricochet": true, "text": "도탄 · 피해 +10% · 관통력 +1"},
+	],
+	"machine_gun": [
+		STANDARD_WEAPON_UPGRADES[0],
+		STANDARD_WEAPON_UPGRADES[1],
+		STANDARD_WEAPON_UPGRADES[0],
+		STANDARD_WEAPON_UPGRADES[1],
+		{"accelerated_fire": true, "text": "가속 연사\n11번째 발부터 발사 간격 −15%"},
+	],
+	"shotgun": [
+		STANDARD_WEAPON_UPGRADES[1],
+		STANDARD_WEAPON_UPGRADES[0],
+		{"rounds": 2, "reload": 0.2, "text": "탄창 +2 · 재장전 시간 −0.2초"},
+		{"pellets": 4, "text": "동시 발사 탄환 3개 → 4개"},
+		{"double_fire": true, "text": "이중 발사 · 2회 연속 발사\n발사마다 탄약 1발 소모"},
+	],
+	"sniper": [
+		{"interval": 0.9, "damage": 1.1, "text": "탄환 피해 +10% · 발사 간격 −10%"},
+		STANDARD_WEAPON_UPGRADES[0],
+		{"hits": 2, "damage": 1.05, "text": "관통력 +2 · 탄환 피해 +5%"},
+		{"reload": 0.2, "interval": 0.95, "text": "재장전 시간 −0.2초 · 발사 간격 −5%"},
+		{"hits": 1, "penetration_bonus": 0.2, "text": "관통 증폭 · 관통력 +1\n관통마다 피해 +20%p"},
+	],
+}
 
 enum Reward { HEAL, ATTACK, MOVE_SPEED, WEAPON_LEVEL }
 
@@ -33,6 +65,7 @@ var elapsed := 0.0
 var kills := 0
 var level := 1
 var experience := 0
+var experience_bonus_remainder := 0
 var primary_weapon := PrimaryWeapon.MACHINE_GUN
 var weapon_levels: Dictionary = {}
 var weapon_level: int:
@@ -53,7 +86,7 @@ func companion_budget() -> int:
 
 
 func heal_fraction() -> float:
-	return 0.30 if "heal" in skills else HEAL_FRACTION
+	return Progress.UPGRADED_HEAL_FRACTION if "heal" in skills else HEAL_FRACTION
 
 
 func experience_to_next_level() -> int:
@@ -61,6 +94,10 @@ func experience_to_next_level() -> int:
 
 
 func add_experience(amount: int) -> void:
+	if "review" in skills:
+		experience_bonus_remainder += amount
+		amount += floori(experience_bonus_remainder / 5.0)
+		experience_bonus_remainder %= 5
 	experience += amount
 	while experience >= experience_to_next_level():
 		experience -= experience_to_next_level()
@@ -82,7 +119,11 @@ func advance_stage() -> void:
 
 
 func level_for_weapon(weapon: PrimaryWeapon) -> int:
-	return weapon_levels.get(weapon, 1)
+	return weapon_levels.get(weapon, starting_weapon_level(skills))
+
+
+static func starting_weapon_level(active_skills: Array) -> int:
+	return STARTING_WEAPON_LEVEL + int("weapon_maintenance" in active_skills)
 
 
 func fire_log_for_weapon(weapon_id: String, range_px: float) -> ManualFireLog:
@@ -100,17 +141,7 @@ func fire_log_for_weapon(weapon_id: String, range_px: float) -> ManualFireLog:
 
 
 func can_upgrade_weapon() -> bool:
-	return weapon_level < MAX_WEAPON_LEVEL and (
-		primary_weapon == PrimaryWeapon.MACHINE_GUN or primary_weapon == PrimaryWeapon.PISTOL
-	)
-
-
-func weapon_reload_upgrades() -> int:
-	return int(weapon_level >= 2) + int(weapon_level >= 5)
-
-
-func weapon_offense_upgrades() -> int:
-	return int(weapon_level >= 3) + int(weapon_level >= 6)
+	return weapon_level < MAX_WEAPON_LEVEL
 
 
 func draw_stage_rewards() -> Array[Reward]:

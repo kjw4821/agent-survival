@@ -52,6 +52,7 @@ var manual_fire_log: ManualFireLog
 
 var field_camera: Camera2D
 var elapsed := 0.0
+var regeneration_elapsed := 0.0
 var spawn_cooldown := 0.0
 var spawned := 0
 var kills := 0
@@ -61,6 +62,7 @@ var boss_max_health := 0
 var boss_support: Dictionary
 var boss_has_split := false
 var boss_fragments_remaining := 0
+var boss_fragments: Array[EnemyBody] = []
 
 
 func _ready() -> void:
@@ -71,9 +73,11 @@ func _ready() -> void:
 		player.max_health = run.max_health
 		player.health = run.health
 	elif "health" in run.skills:
-		player.max_health += 5
+		player.max_health += RunState.Progress.HEALTH_BONUS
 		player.health = player.max_health
 	player.speed *= run.move_speed_multiplier
+	if "adaptation" in run.skills:
+		player.incoming_damage_multiplier = 0.80
 	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
 	player.body_color = Lineup.UNIT_COLORS[primary_weapon_id]
 	configure_primary_weapon(player.weapon, primary_weapon_id, run.weapon_level, run.skills, run.attack_multiplier)
@@ -214,6 +218,8 @@ func _spawn_companions() -> void:
 func _physics_process(delta: float) -> void:
 	if finished:
 		return
+	if "regeneration" in run.skills:
+		_update_regeneration(delta)
 	if run.stage == RunState.BOSS_STAGE:
 		elapsed += delta
 		if not boss_has_split:
@@ -237,6 +243,16 @@ func _physics_process(delta: float) -> void:
 	elif spawn_cooldown <= 0.0:
 		_spawn_enemy()
 		spawn_cooldown += spawn_interval
+
+
+func _update_regeneration(delta: float) -> void:
+	if player.health <= 0 or player.health >= player.max_health:
+		regeneration_elapsed = 0.0
+		return
+	regeneration_elapsed += delta
+	var recovery := floori(regeneration_elapsed + 0.000001)
+	player.health = mini(player.max_health, player.health + recovery)
+	regeneration_elapsed = maxf(0.0, regeneration_elapsed - recovery)
 
 
 func _spawn_boss() -> void:
@@ -346,6 +362,7 @@ func _add_enemy(kind: EnemyBody.Kind, spawn_at: Vector2) -> EnemyBody:
 		enemy.defeated.connect(_count_kill)
 		if kind == EnemyBody.Kind.SPLITTER:
 			enemy.defeated.connect(_split_enemy.bind(enemy))
+	enemy.add_to_group("enemies")
 	enemies.add_child(enemy)
 	return enemy
 
@@ -402,7 +419,8 @@ func _spawn_boss_fragments(origin: Vector2) -> void:
 	var center := origin.clamp(margin, ARENA_SIZE - margin)
 	for index in range(BOSS_FRAGMENT_COUNT):
 		var angle := TAU * (index + 0.5) / BOSS_FRAGMENT_COUNT
-		_add_enemy(EnemyBody.Kind.BOSS_FRAGMENT, center + Vector2.from_angle(angle) * 44.0)
+		var fragment := _add_enemy(EnemyBody.Kind.BOSS_FRAGMENT, center + Vector2.from_angle(angle) * 44.0)
+		boss_fragments.append(fragment)
 
 
 func _on_boss_fragment_defeated() -> void:
@@ -440,7 +458,15 @@ func _update_hud() -> void:
 	kills_label.text = "처치 %d" % (run.kills + kills)
 	if run.stage == RunState.BOSS_STAGE:
 		if boss_has_split:
-			timer_label.text = "남은 분열체 %d / %d" % [boss_fragments_remaining, BOSS_FRAGMENT_COUNT]
+			var health_slots := PackedStringArray()
+			var max_health := EnemyBody.BOSS_FRAGMENT_MAX_HEALTH
+			for index in range(BOSS_FRAGMENT_COUNT):
+				var current_health := max_health
+				if index < boss_fragments.size():
+					var fragment := boss_fragments[index]
+					current_health = maxi(0, ceili(fragment.health)) if is_instance_valid(fragment) else 0
+				health_slots.append("%d/%d" % [current_health, max_health])
+			timer_label.text = "분열체 체력  " + "  ".join(health_slots)
 		elif boss == null:
 			timer_label.text = "보스 등장까지 %d초" % ceili(BOSS_SPAWN_DELAY - elapsed)
 		else:
@@ -530,19 +556,36 @@ func _return_to_briefing() -> void:
 
 static func configure_primary_weapon(weapon, weapon_id: String, level: int, skills, attack: float) -> void:
 	weapon.sound_id = weapon_id
+	weapon.shot_interval_multiplier = 1.0
+	if "rapid_fire" in skills:
+		weapon.shot_interval_multiplier *= 0.90
+	weapon.reload_time_multiplier = RunState.Progress.PRIMARY_RELOAD_TIME_MULTIPLIER if "reload" in skills else 1.0
+	weapon.damage_multiplier = attack * (RunState.Progress.PRIMARY_DAMAGE_MULTIPLIER if "damage" in skills else 1.0)
+	weapon.reload_time_reduction = 0.0
+	weapon.extra_rounds = 0
+	weapon.extra_hits = 0
+	weapon.pellet_count = 3
+	for index in mini(level, RunState.MAX_WEAPON_LEVEL):
+		var upgrade: Dictionary = RunState.WEAPON_UPGRADES[weapon_id][index]
+		weapon.reload_time_reduction += upgrade.get("reload", 0.0)
+		weapon.shot_interval_multiplier *= upgrade.get("interval", 1.0)
+		weapon.damage_multiplier *= upgrade.get("damage", 1.0)
+		weapon.extra_rounds += upgrade.get("rounds", 0)
+		weapon.extra_hits += upgrade.get("hits", 0)
+		weapon.pellet_count = upgrade.get("pellets", weapon.pellet_count)
+	var final_upgrade: Dictionary = RunState.WEAPON_UPGRADES[weapon_id][RunState.MAX_WEAPON_LEVEL - 1] if level >= RunState.MAX_WEAPON_LEVEL else {}
+	weapon.ricochet = final_upgrade.get("ricochet", false)
+	weapon.accelerated_fire = final_upgrade.get("accelerated_fire", false)
+	weapon.double_fire = final_upgrade.get("double_fire", false)
+	weapon.penetration_bonus = final_upgrade.get("penetration_bonus", 0.0)
 	weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
-	var offense_upgrades := int(level >= 3) + int(level >= 6)
-	var reload_upgrades := int(level >= 2) + int(level >= 5)
-	weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * reload_upgrades
-	weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
-	weapon.reload_time_multiplier = 0.95 if "reload" in skills else 1.0
-	weapon.damage_multiplier = attack * (1.05 if "damage" in skills else 1.0)
-	weapon.damage_multiplier *= pow(1.0 + RunState.WEAPON_DAMAGE_BONUS, offense_upgrades)
 
 
 static func configure_companion_weapon(weapon, weapon_id: String, synergy: Dictionary, skills, attack: float) -> void:
 	weapon.reload_time_multiplier = synergy.get("reload_time_multiplier", 1.0)
 	weapon.shot_interval_multiplier = synergy.get("shot_interval_multiplier", 1.0)
+	if "veteran_ally" in skills:
+		weapon.shot_interval_multiplier *= 0.95
 	weapon.extra_rounds = synergy.get("extra_rounds", 0)
 	weapon.extra_hits = synergy.get("extra_hits", 0)
 	weapon.ally_sound = true

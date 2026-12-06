@@ -13,14 +13,17 @@ const SKILLS := {
 	"heal": ["응급 처치", "회복 카드 효과 25% → 40%", "health"],
 	"regeneration": ["자연 치유", "1초당 체력 1 회복", "heal"],
 	"adaptation": ["적응", "받는 피해 20% 감소", "regeneration"],
+	"revival": ["회생", "치명 피해 시 체력 20으로 부활 · 회차당 1회", "adaptation"],
 	"damage": ["화력 훈련", "주무기 피해 +10%", ""],
 	"reload": ["재장전 훈련", "재장전 시간 10% 감소", "damage"],
 	"rapid_fire": ["연사 훈련", "주무기 발사 간격 10% 감소", "reload"],
 	"weapon_maintenance": ["무기 손질", "주무기 Lv.1로 시작", "rapid_fire"],
+	"weapon_mastery": ["무기 숙련", "주무기 Lv.2로 시작", "weapon_maintenance"],
 	"ally": ["합동 훈련", "동료 무기 피해 +5%", ""],
 	"budget": ["편성 확장", "초기 편성 코스트 +1", "ally"],
 	"veteran_ally": ["숙련 동료", "동료 발사 간격 5% 감소", "budget"],
 	"review": ["복습", "경험치 획득량 20% 증가", "veteran_ally"],
+	"cost_reduction": ["비용 감소", "동료 한 기당 편성 코스트 −1", "review"],
 }
 
 

@@ -76,6 +76,8 @@ func _ready() -> void:
 		player.max_health += RunState.Progress.HEALTH_BONUS
 		player.health = player.max_health
 	player.speed *= run.move_speed_multiplier
+	player.revival_available = "revival" in run.skills and not run.revival_used
+	player.revived.connect(_on_player_revived)
 	if "adaptation" in run.skills:
 		player.incoming_damage_multiplier = 0.80
 	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
@@ -175,8 +177,14 @@ func _record_manual_shot(direction: Vector2) -> void:
 		})
 
 
+func _on_player_revived() -> void:
+	run.revival_used = true
+	regeneration_elapsed = 0.0
+	_update_hud()
+
+
 func _spawn_companions() -> void:
-	if not Lineup.can_deploy(run.roster, run.lineup, run.companion_budget()):
+	if not Lineup.can_deploy(run.roster, run.lineup, run.companion_budget(), "cost_reduction" in run.skills):
 		push_error("Invalid companion lineup")
 		return
 	var synergies := Lineup.active_synergies(run.roster, run.lineup)

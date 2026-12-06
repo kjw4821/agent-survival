@@ -54,7 +54,7 @@ static func weapon_range(weapon_id: String) -> float:
 	return stats.range_px if stats != null and stats.range_px > 0.0 else 240.0
 
 
-static func cost_breakdown(roster: Dictionary, lineup: Array[String]) -> Array[int]:
+static func cost_breakdown(roster: Dictionary, lineup: Array[String], reduced_cost := false) -> Array[int]:
 	var costs: Array[int] = []
 	var same_weapon := {}
 	for companion_id in lineup:
@@ -62,7 +62,7 @@ static func cost_breakdown(roster: Dictionary, lineup: Array[String]) -> Array[i
 		if not WEAPONS.has(weapon_id):
 			return []
 		var duplicate_count: int = same_weapon.get(weapon_id, 0)
-		costs.append(int(WEAPONS[weapon_id]["cost"]) + duplicate_count)
+		costs.append(maxi(0, int(WEAPONS[weapon_id]["cost"]) + duplicate_count - int(reduced_cost)))
 		same_weapon[weapon_id] = duplicate_count + 1
 	return costs
 
@@ -74,8 +74,8 @@ static func total_cost(costs: Array[int]) -> int:
 	return total
 
 
-static func can_deploy(roster: Dictionary, lineup: Array[String], budget: int) -> bool:
-	var costs := cost_breakdown(roster, lineup)
+static func can_deploy(roster: Dictionary, lineup: Array[String], budget: int, reduced_cost := false) -> bool:
+	var costs := cost_breakdown(roster, lineup, reduced_cost)
 	return costs.size() == lineup.size() and total_cost(costs) <= budget
 
 

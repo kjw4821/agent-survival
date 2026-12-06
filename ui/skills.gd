@@ -3,16 +3,17 @@ extends Control
 const Progress = preload("res://combat/skill_progress.gd")
 const ICON_SHEET := preload("res://ui/skill_icons.svg")
 const ICON_ORDER := ["root", "health", "heal", "damage", "reload", "ally", "budget",
-	"regeneration", "rapid_fire", "veteran_ally", "adaptation", "weapon_maintenance", "review"]
+	"regeneration", "rapid_fire", "veteran_ally", "adaptation", "weapon_maintenance", "review", "weapon_mastery",
+	"revival", "cost_reduction"]
 const BRANCHES := [
-	["health", "heal", "regeneration", "adaptation"],
-	["damage", "reload", "rapid_fire", "weapon_maintenance"],
-	["ally", "budget", "veteran_ally", "review"],
+	["health", "heal", "regeneration", "adaptation", "revival"],
+	["damage", "reload", "rapid_fire", "weapon_maintenance", "weapon_mastery"],
+	["ally", "budget", "veteran_ally", "review", "cost_reduction"],
 ]
 const COLORS := [Color("#ff666b"), Color("#39eac3"), Color("#bd91ff")]
-const ROOT_OFFSET := Vector2(0, -128)
+const ROOT_OFFSET := Vector2(0, -150)
 const COLUMN_SPACING := 200
-const ROW_SPACING := 64
+const ROW_SPACING := 60
 var centers := {}
 var acquired: Array = []
 var selected := "root"

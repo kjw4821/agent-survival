@@ -57,6 +57,7 @@ var gold_notice := ""
 var act := 1
 var stage := 1
 var health := -1
+var revival_used := false
 var max_health := 0
 var attack_multiplier := 1.0
 var heal_cards_used := 0
@@ -123,6 +124,8 @@ func level_for_weapon(weapon: PrimaryWeapon) -> int:
 
 
 static func starting_weapon_level(active_skills: Array) -> int:
+	if "weapon_mastery" in active_skills:
+		return 2
 	return STARTING_WEAPON_LEVEL + int("weapon_maintenance" in active_skills)
 
 

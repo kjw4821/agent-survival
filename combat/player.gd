@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal defeated
+signal revived
 signal manual_fire_opportunity
 signal manual_shot_fired(direction: Vector2)
 
@@ -20,6 +21,7 @@ var aim := Vector2.RIGHT
 var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var hit_cooldown := 0.0
 var incoming_damage_multiplier := 1.0
+var revival_available := false
 var suppress_fire_until_release := false
 
 
@@ -52,7 +54,13 @@ func take_damage(amount: int) -> void:
 	health = maxi(0, health - roundi(amount * incoming_damage_multiplier))
 	SoundEffects.play("player_hit")
 	hit_cooldown = HIT_INTERVAL
-	if health == 0:
+	if health > 0:
+		return
+	if revival_available:
+		revival_available = false
+		health = mini(20, max_health)
+		revived.emit()
+	else:
 		defeated.emit()
 
 

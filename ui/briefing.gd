@@ -44,6 +44,10 @@ func _companion_budget() -> int:
 	return run.companion_budget() if run != null else RunState.STARTING_COMPANION_BUDGET + int("budget" in starting_skills)
 
 
+func _has_reduced_cost() -> bool:
+	return "cost_reduction" in (run.skills if run != null else starting_skills)
+
+
 func _ready() -> void:
 	Music.play_track(Music.Track.BRIEFING if run == null else Music.Track.REST)
 	_build_synergy_weapons()
@@ -80,7 +84,7 @@ func _ready() -> void:
 				var weapon_id: String = str(snapshot.fire.get("weapon_id", ""))
 				var candidate := selected.duplicate()
 				candidate.append(Learning.companion_id(weapon_id))
-				if Lineup.can_deploy(roster, candidate, _companion_budget()):
+				if Lineup.can_deploy(roster, candidate, _companion_budget(), _has_reduced_cost()):
 					selected = candidate
 					slot_models.append(snapshot)
 		_build_tiles()
@@ -218,7 +222,7 @@ func _add_selected_tile() -> Button:
 func _add_companion(companion_id: String) -> void:
 	var candidate := selected.duplicate()
 	candidate.append(companion_id)
-	if not Lineup.can_deploy(roster, candidate, _companion_budget()):
+	if not Lineup.can_deploy(roster, candidate, _companion_budget(), _has_reduced_cost()):
 		return
 	var pool := Learning.model_pool(roster[companion_id])
 	if pool.is_empty():
@@ -311,7 +315,7 @@ func _refresh_synergies() -> void:
 
 
 func _refresh_lineup() -> void:
-	var costs := Lineup.cost_breakdown(roster, selected)
+	var costs := Lineup.cost_breakdown(roster, selected, _has_reduced_cost())
 	var used := Lineup.total_cost(costs)
 	_refresh_synergies()
 	budget_label.text = "Cost : %d / %d" % [used, _companion_budget()]
@@ -328,7 +332,7 @@ func _refresh_lineup() -> void:
 		var weapon_name: String = Lineup.WEAPONS[weapon_id]["name"]
 		var candidate := selected.duplicate()
 		candidate.append(companion_id)
-		var candidate_costs := Lineup.cost_breakdown(roster, candidate)
+		var candidate_costs := Lineup.cost_breakdown(roster, candidate, _has_reduced_cost())
 		var cost: int = candidate_costs.back()
 		var shortfall := maxi(used + cost - _companion_budget(), 0)
 		button.text = "%s - cost %d" % [weapon_name, cost]
@@ -436,7 +440,7 @@ func _draw_preview() -> void:
 func _deploy() -> void:
 	if run != null and not reward_selected:
 		return
-	if not Lineup.can_deploy(roster, selected, _companion_budget()):
+	if not Lineup.can_deploy(roster, selected, _companion_budget(), _has_reduced_cost()):
 		return
 	var arena := ARENA_SCENE.instantiate() as Arena
 	if run != null:

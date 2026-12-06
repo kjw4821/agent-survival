@@ -26,6 +26,10 @@ window/size/viewport_width=960
 window/size/viewport_height=600
 window/stretch/mode="canvas_items"
 
+[gui]
+
+theme/custom_font="res://ui/fonts/NotoSansKR-VF.ttf"
+
 [input]
 
 move_left={

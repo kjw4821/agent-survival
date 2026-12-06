@@ -23,6 +23,7 @@ var preview_firing := false
 
 @onready var preview: Control = $Center/Content/Preview
 @onready var primary_weapon: OptionButton = $Center/Content/WeaponRow/PrimaryWeapon
+@onready var debug_stage: OptionButton = $DebugStage/Content/Stage
 
 var run: RunState
 var reward_selected := false
@@ -57,6 +58,14 @@ func _ready() -> void:
 	primary_weapon.item_selected.connect(func(_index: int) -> void: preview.queue_redraw())
 	_fill_primary_weapons()
 	if run == null:
+		if OS.is_debug_build():
+			for index in RunState.ACT_COUNT * RunState.BOSS_STAGE:
+				@warning_ignore("integer_division")
+				var act := index / RunState.BOSS_STAGE + 1
+				var stage := index % RunState.BOSS_STAGE + 1
+				debug_stage.add_item("%d · %d-%d" % [index + 1, act, stage])
+			debug_stage.select(0)
+			$DebugStage.show()
 		var title: Label = $Center/Content/Title
 		var title_width := title.get_combined_minimum_size().x
 		for button: Button in [deploy_button, $Center/Content/Back]:
@@ -452,6 +461,11 @@ func _deploy() -> void:
 	arena.run.primary_weapon = primary_weapon.get_selected_id() as RunState.PrimaryWeapon
 	if run != null:
 		arena.run.advance_stage()
+	elif $DebugStage.visible:
+		var index := debug_stage.selected
+		@warning_ignore("integer_division")
+		arena.run.act = index / RunState.BOSS_STAGE + 1
+		arena.run.stage = index % RunState.BOSS_STAGE + 1
 
 
 func _back_to_menu() -> void:

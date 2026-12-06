@@ -1,4 +1,5 @@
 # 에이전트 서바이벌 (AgentSurvival)
+<img width="2440" height="1530" alt="image" src="https://github.com/user-attachments/assets/8367fe03-3d09-4597-ba61-b21e2641c58e" />
 
 * 플레이어의 발사 습관을 동료가 배우는 Godot 기반 2D 생존 로그라이트입니다.
 * 첫 출전은 기관총을 든 플레이어 한 명으로 시작하며, 전투 기록이 쌓이면 해당 무기를 사용할 수 있는 동료가 해금됩니다.

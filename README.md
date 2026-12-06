@@ -10,14 +10,8 @@
 [Windows 데모 다운로드](https://github.com/kjw4821/agent-survival/raw/refs/heads/main/demo/AgentSurvival-Windows.zip) 후 압축을 풀고 `AgentSurvival.exe`를 실행합니다. 게임 데이터가 실행 파일에 포함되어 있어 Godot 설치 없이 플레이할 수 있습니다.
 
 ## 브라우저 데모
-
-제출용 ZIP을 풀고 `project.godot`이 있는 폴더에서 다음 명령을 실행합니다. Python 3가 설치되어 있으면 Godot 편집기를 설치하지 않고도 게임을 열 수 있습니다.
-
-```powershell
-python -m http.server 8000 --bind 127.0.0.1 --directory docs
-```
-
-브라우저에서 [로컬 데모](http://127.0.0.1:8000/)를 열고 **게임 시작 → 출전**을 선택합니다. 첫 전투에서는 마우스로 조준하고 왼쪽 버튼을 눌러 사격합니다. 30초 동안 생존하면 보상 카드와 다음 전투 편성을 확인할 수 있습니다.
+* 아래 링크에서 웹 빌드 버전을 해볼 수 있습니다.
+[https://kjw4821.github.io/agent-survival/]
 
 ## 실행과 조작
 

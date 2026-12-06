@@ -44,12 +44,12 @@ func _companion_budget() -> int:
 
 
 func _ready() -> void:
+	Music.play_track(Music.Track.BRIEFING if run == null else Music.Track.REST)
 	_build_synergy_weapons()
 	deploy_button.item_rect_changed.connect(_position_synergy_panel)
 	reserve_row.item_rect_changed.connect(_position_synergy_panel)
 	$Center/Content.item_rect_changed.connect(_position_synergy_panel)
 	synergy_panel.resized.connect(_position_synergy_panel)
-	effects_panel.resized.connect(_position_synergy_panel)
 	_position_synergy_panel.call_deferred()
 	add_child(preview_projectiles)
 	move_child(preview_projectiles, $Center.get_index())
@@ -155,6 +155,7 @@ func _configure_reward_card(card: Button, reward: RunState.Reward) -> void:
 				_:
 					effect = "레벨 %d에서 재장전 단축" % (next_level + 1)
 	card.text = "%s\n%s" % [reward_name, effect]
+	card.set_meta("custom_press_sound", true)
 	card.pressed.connect(_choose_reward.bind(reward))
 
 
@@ -268,8 +269,9 @@ func _position_synergy_panel() -> void:
 	var bottom := deploy_button.get_global_rect().position.y
 	if reserve_row.is_visible_in_tree():
 		bottom = minf(bottom, reserve_row.get_global_rect().position.y)
-	synergy_panel.position.y = maxf(12.0, bottom - global_position.y - synergy_panel.size.y - 8.0)
-	effects_panel.position.y = maxf(12.0, bottom - global_position.y - effects_panel.size.y - 8.0)
+	var panel_top := maxf(12.0, bottom - global_position.y - synergy_panel.size.y - 8.0)
+	synergy_panel.position.y = panel_top
+	effects_panel.position.y = panel_top
 
 
 func _build_synergy_weapons() -> void:

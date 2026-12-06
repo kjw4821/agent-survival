@@ -2,13 +2,17 @@ extends Control
 
 const Progress = preload("res://combat/skill_progress.gd")
 const GameSettings = preload("res://ui/game_settings.gd")
+const SettingsPanel = preload("res://ui/settings_panel.gd")
 
 
 @onready var background: ColorRect = $Background
+@onready var settings: SettingsPanel = $Center/Settings
 
 
 func _ready() -> void:
 	GameSettings.restore()
+	Music.play_track(Music.Track.MAIN_MENU)
+	settings.closed.connect(_return_to_menu)
 	background.draw.connect(_draw_grid)
 	background.resized.connect(background.queue_redraw)
 	var skills: Button = $Center/Content/Skills
@@ -47,8 +51,26 @@ func _start_game() -> void:
 
 
 func _quit_game() -> void:
+	$Center/Content/Quit.disabled = true
+	await get_tree().create_timer(0.1).timeout
 	get_tree().quit()
 
 
 func _open_skills() -> void:
 	get_tree().change_scene_to_file("res://ui/skills.tscn")
+
+
+func _input(event: InputEvent) -> void:
+	if settings.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		settings.close()
+
+
+func _open_settings() -> void:
+	$Center/Content.hide()
+	settings.open()
+
+
+func _return_to_menu() -> void:
+	$Center/Content.show()
+	$Center/Content/OpenSettings.grab_focus()

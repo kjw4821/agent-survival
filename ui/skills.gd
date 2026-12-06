@@ -18,6 +18,7 @@ var buttons := {}
 
 
 func _ready() -> void:
+	Music.play_track(Music.Track.SKILLS)
 	var title_label: Label = content.get_node("Title")
 	var title_width := title_label.get_combined_minimum_size().x
 	for button: Button in [buy, content.get_node("Back")]:
@@ -48,7 +49,6 @@ func _add_node(id: String, title: String, offset: Vector2) -> void:
 	icon.region = Rect2(ICON_ORDER.find(id) * 40, 0, 40, 40)
 	button.icon = icon
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.tooltip_text = title
 	button.accessibility_name = title
 	button.pressed.connect(_select.bind(id))
 	buttons[id] = button
@@ -119,12 +119,12 @@ func _select(id: String) -> void:
 		return
 	var info: Array = Progress.SKILLS[id]
 	var locked: bool = info[3] != "" and info[3] not in skills
-	content.get_node("Detail").text = "%s · %s" % [info[0], info[1]]
+	content.get_node("Detail").text = info[1]
 	buy.text = "습득 · %d G" % info[2]
 	if id in skills:
 		buy.text = "습득 완료"
 	elif locked:
-		buy.text = "%s 습득 필요" % Progress.SKILLS[info[3]][0]
+		buy.text = "선행 스킬 필요"
 	elif gold < int(info[2]):
 		buy.text += " · 골드 부족"
 	buy.disabled = id in skills or locked or gold < int(info[2])

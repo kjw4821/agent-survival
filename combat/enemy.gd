@@ -4,7 +4,7 @@ signal defeated
 
 const PlayerBody = preload("res://combat/player.gd")
 
-enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS, SPLITTER }
+enum Kind { RUNNER, HEAVY, CHARGER, GUARD, BOSS, SPLITTER, BOSS_FRAGMENT }
 enum Phase { APPROACH, WARN, DASH, RECOVER }
 
 const DASH_TRIGGER := 180.0
@@ -15,6 +15,8 @@ const GUARD_DEFENSE_SPEED := 65.0
 const GUARD_DEFENSE_TIME := 4.0
 const GUARD_DAMAGE_REDUCTION := 2.0
 const HIT_FLASH_DURATION := 0.08
+const BOSS_BODY_COLORS := [Color("#d45a24"), Color("#165e59"), Color("#648a24")]
+const BOSS_RIM_COLORS := [Color("#ffd166"), Color("#73e8c1"), Color("#d6ff68")]
 
 var kind := Kind.RUNNER
 var phase := Phase.APPROACH
@@ -30,6 +32,15 @@ var health := 20.0
 var max_health := 20.0
 var contact_damage := 10
 var color := Color("#ff8779")
+var rim_color := Color("#524665")
+var boss_mark_count := 0
+
+
+func style_boss(act: int, mark_count: int) -> void:
+	color = BOSS_BODY_COLORS[act - 1]
+	rim_color = BOSS_RIM_COLORS[act - 1]
+	boss_mark_count = mark_count
+	queue_redraw()
 
 
 func configure(enemy_kind: Kind, player: PlayerBody) -> void:
@@ -64,6 +75,12 @@ func configure(enemy_kind: Kind, player: PlayerBody) -> void:
 		health = 300.0
 		contact_damage = 25
 		color = Color("#e05f68")
+	elif kind == Kind.BOSS_FRAGMENT:
+		radius = 16.0
+		health = 250.0
+		color = Color("#b6d957")
+		rim_color = BOSS_RIM_COLORS[2]
+		boss_mark_count = 1
 	max_health = health
 	var shape := CircleShape2D.new()
 	shape.radius = radius
@@ -153,7 +170,14 @@ func _draw() -> void:
 		draw_line(Vector2.ZERO, heading * DASH_SPEED * DASH_TIME, Color(1.0, 0.6, 0.22, 0.45), radius * 2.0)
 	var body_color := color.lerp(Color.WHITE, hit_flash_remaining / HIT_FLASH_DURATION)
 	draw_circle(Vector2.ZERO, radius, body_color, true, -1.0, true)
-	draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 24, Color("#524665"), 2.0, true)
+	var rim_width := 3.0 if kind == Kind.BOSS else 2.0
+	draw_arc(Vector2.ZERO, radius - 4.0, 0.0, TAU, 48, rim_color, rim_width, true)
+	if boss_mark_count == 1:
+		draw_circle(Vector2.ZERO, 3.5, Color("#465925"), true, -1.0, true)
+	elif boss_mark_count > 1:
+		for index in range(boss_mark_count):
+			var angle := TAU * (index + 0.5) / boss_mark_count
+			draw_circle(Vector2.from_angle(angle) * 11.0, 3.5, rim_color, true, -1.0, true)
 	if kind == Kind.SPLITTER:
 		for index in range(3):
 			var point := Vector2.UP.rotated(index * TAU / 3) * 6.5

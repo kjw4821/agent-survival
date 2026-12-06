@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://ui/pause_menu.gd" id="1"]
+
+[ext_resource type="PackedScene" path="res://ui/settings_panel.tscn" id="2"]
 
 [sub_resource type="StyleBoxFlat" id="Panel"]
 content_margin_left = 12.0
@@ -74,48 +76,9 @@ custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "회차 종료"
 
-[node name="Settings" type="VBoxContainer" parent="Overlay/Center/Panel"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Title" type="Label" parent="Overlay/Center/Panel/Settings"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 28
-text = "게임 설정"
-horizontal_alignment = 1
-
-[node name="FullscreenRow" type="HBoxContainer" parent="Overlay/Center/Panel/Settings"]
-layout_mode = 2
-
-[node name="FullscreenLabel" type="Label" parent="Overlay/Center/Panel/Settings/FullscreenRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "전체 화면"
-
-[node name="Fullscreen" type="CheckBox" parent="Overlay/Center/Panel/Settings/FullscreenRow"]
+[node name="Settings" parent="Overlay/Center/Panel" instance=ExtResource("2")]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "전체 화면"
-
-[node name="VolumeLabel" type="Label" parent="Overlay/Center/Panel/Settings"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "사운드  100%"
-
-[node name="Volume" type="HSlider" parent="Overlay/Center/Panel/Settings"]
-unique_name_in_owner = true
-layout_mode = 2
-max_value = 100.0
-step = 1.0
-value = 100.0
-
-[node name="Back" type="Button" parent="Overlay/Center/Panel/Settings"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-text = "뒤로"
 
 [node name="Confirmation" type="VBoxContainer" parent="Overlay/Center/Panel"]
 unique_name_in_owner = true

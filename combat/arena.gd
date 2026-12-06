@@ -21,10 +21,15 @@ const PRIMARY_WEAPON_IDS := {
 	RunState.PrimaryWeapon.SNIPER: "sniper",
 }
 const ARENA_SIZE := Vector2(1600, 1000)
-const BOSS_SUPPORT_LIMIT := 50
-const BOSS_SUPPORT_ACTIVE_LIMIT := 8
-const BOSS_SUPPORT_INTERVAL := 1.5
+const BOSS_HEALTH_BY_ACT := [500, 1000, 2000]
+const BOSS_SUPPORT_BY_ACT := [
+	{"interval": 0.75, "batch": 2, "active_limit": 8, "total_limit": 50},
+	{"interval": 0.5, "batch": 4, "active_limit": 20, "total_limit": -1},
+	{"interval": 0.3, "batch": 4, "active_limit": 16, "total_limit": -1},
+]
+const BOSS_SPAWN_DELAY := 3.0
 const BOSS_OFFSET := Vector2(0, -216)
+const BOSS_FRAGMENT_COUNT := 4
 
 @export var stage_duration := 30.0
 @export var spawn_interval := 0.85
@@ -53,9 +58,13 @@ var kills := 0
 var finished := false
 var boss: EnemyBody
 var boss_max_health := 0
+var boss_support: Dictionary
+var boss_has_split := false
+var boss_fragments_remaining := 0
 
 
 func _ready() -> void:
+	Music.play_track(Music.Track.BOSS if run.stage == RunState.BOSS_STAGE else Music.Track.COMBAT)
 	_setup_field()
 	_update_experience_hud()
 	if run.health >= 0:
@@ -77,9 +86,9 @@ func _ready() -> void:
 	$PauseMenu.leave_requested.connect(_leave_run)
 	_spawn_companions()
 	if run.stage == RunState.BOSS_STAGE:
-		boss = _add_enemy(EnemyBody.Kind.BOSS, player.position + BOSS_OFFSET)
-		boss_max_health = ceili(boss.health)
-		spawn_cooldown = 5.0
+		boss_support = BOSS_SUPPORT_BY_ACT[run.act - 1]
+		_spawn_boss_support()
+		spawn_cooldown = boss_support.interval
 	elif run.stage_number() == 1:
 		_spawn_wave()
 		spawn_cooldown = 3 * spawn_interval
@@ -207,13 +216,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if run.stage == RunState.BOSS_STAGE:
 		elapsed += delta
-		spawn_cooldown -= delta
-		if spawn_cooldown <= 0.0:
-			spawn_cooldown = BOSS_SUPPORT_INTERVAL
-			if spawned < BOSS_SUPPORT_LIMIT and spawned - kills < BOSS_SUPPORT_ACTIVE_LIMIT:
-				var kind := EnemyBody.Kind.HEAVY if spawned % 3 == 2 else EnemyBody.Kind.RUNNER
-				_add_enemy(kind, _spawn_position(spawned % 4))
-				spawned += 1
+		if not boss_has_split:
+			if boss == null and (elapsed >= BOSS_SPAWN_DELAY or is_equal_approx(elapsed, BOSS_SPAWN_DELAY)):
+				_spawn_boss()
+			spawn_cooldown -= delta
+			if spawn_cooldown <= 0.0 or is_zero_approx(spawn_cooldown):
+				spawn_cooldown += boss_support.interval
+				_spawn_boss_support()
 		_update_hud()
 		return
 	elapsed = minf(elapsed + delta, stage_duration)
@@ -228,6 +237,29 @@ func _physics_process(delta: float) -> void:
 	elif spawn_cooldown <= 0.0:
 		_spawn_enemy()
 		spawn_cooldown += spawn_interval
+
+
+func _spawn_boss() -> void:
+	var spawn_at := player.position + BOSS_OFFSET
+	if spawn_at.y < 32.0:
+		spawn_at = player.position - BOSS_OFFSET
+	spawn_at.x = clampf(spawn_at.x, 32.0, ARENA_SIZE.x - 32.0)
+	boss = _add_enemy(EnemyBody.Kind.BOSS, spawn_at)
+	boss.style_boss(run.act, BOSS_FRAGMENT_COUNT if run.act == RunState.ACT_COUNT else 0)
+	boss_max_health = BOSS_HEALTH_BY_ACT[run.act - 1]
+	boss.max_health = float(boss_max_health)
+	boss.health = boss.max_health
+
+
+func _spawn_boss_support() -> void:
+	var open_slots: int = boss_support.active_limit - (spawned - kills)
+	var count := mini(boss_support.batch, open_slots)
+	if boss_support.total_limit >= 0:
+		count = mini(count, boss_support.total_limit - spawned)
+	for index in range(count):
+		var kind := EnemyBody.Kind.HEAVY if spawned % 3 == 2 else EnemyBody.Kind.RUNNER
+		_add_enemy(kind, _spawn_position(spawned % 4))
+		spawned += 1
 
 
 func _draw() -> void:
@@ -308,6 +340,8 @@ func _add_enemy(kind: EnemyBody.Kind, spawn_at: Vector2) -> EnemyBody:
 	enemy.position = spawn_at
 	if kind == EnemyBody.Kind.BOSS:
 		enemy.defeated.connect(_on_boss_defeated)
+	elif kind == EnemyBody.Kind.BOSS_FRAGMENT:
+		enemy.defeated.connect(_on_boss_fragment_defeated)
 	else:
 		enemy.defeated.connect(_count_kill)
 		if kind == EnemyBody.Kind.SPLITTER:
@@ -353,6 +387,33 @@ func _count_kill() -> void:
 func _on_boss_defeated() -> void:
 	if finished:
 		return
+	if run.act == RunState.ACT_COUNT:
+		boss_has_split = true
+		boss_fragments_remaining = BOSS_FRAGMENT_COUNT
+		_spawn_boss_fragments.call_deferred(boss.position)
+		return
+	_complete_boss_stage()
+
+
+func _spawn_boss_fragments(origin: Vector2) -> void:
+	if finished:
+		return
+	var margin := Vector2(64, 64)
+	var center := origin.clamp(margin, ARENA_SIZE - margin)
+	for index in range(BOSS_FRAGMENT_COUNT):
+		var angle := TAU * (index + 0.5) / BOSS_FRAGMENT_COUNT
+		_add_enemy(EnemyBody.Kind.BOSS_FRAGMENT, center + Vector2.from_angle(angle) * 44.0)
+
+
+func _on_boss_fragment_defeated() -> void:
+	if finished:
+		return
+	boss_fragments_remaining -= 1
+	if boss_fragments_remaining == 0:
+		_complete_boss_stage()
+
+
+func _complete_boss_stage() -> void:
 	kills += 1
 	_award_experience(5)
 	_finish(true)
@@ -378,7 +439,12 @@ func _update_hud() -> void:
 	health_bar.value = player.health
 	kills_label.text = "처치 %d" % (run.kills + kills)
 	if run.stage == RunState.BOSS_STAGE:
-		timer_label.text = "보스 체력 %d / %d" % [maxi(0, ceili(boss.health)), boss_max_health]
+		if boss_has_split:
+			timer_label.text = "남은 분열체 %d / %d" % [boss_fragments_remaining, BOSS_FRAGMENT_COUNT]
+		elif boss == null:
+			timer_label.text = "보스 등장까지 %d초" % ceili(BOSS_SPAWN_DELAY - elapsed)
+		else:
+			timer_label.text = "보스 체력 %d / %d" % [maxi(0, ceili(boss.health)), boss_max_health]
 	else:
 		timer_label.text = "남은 시간 %02d초" % maxi(0, ceili(stage_duration - elapsed))
 
@@ -391,8 +457,7 @@ func _finish(survived: bool, abandoned := false) -> void:
 	if finished:
 		return
 	finished = true
-	if not abandoned:
-		SoundEffects.play("clear" if survived else "defeat")
+	Music.stop()
 	manual_fire_log.discard_pending()
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	enemies.process_mode = Node.PROCESS_MODE_DISABLED
@@ -413,12 +478,15 @@ func _finish(survived: bool, abandoned := false) -> void:
 	run.kills += kills
 	_learn_from_stage(survived)
 	if not run_ended:
+		SoundEffects.play("clear")
 		if _open_rest():
 			return
 		result.show()
 		summary.text = "다음 출전 준비 화면을 열지 못했습니다."
 		back_to_briefing.grab_focus()
 		return
+	if not abandoned:
+		Music.play_track(Music.Track.VICTORY if survived else Music.Track.DEFEAT)
 	var title := "종료" if abandoned else ("승리" if survived else "패배")
 	summary.text = "%s\n스테이지 : %d-%d\n레벨 : %d\n획득 골드 : %d G" % [
 		title, run.act, run.stage, run.level, run.earned_gold]

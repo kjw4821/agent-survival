@@ -1,0 +1,45 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/settings_panel.gd" id="1"]
+
+[node name="Settings" type="VBoxContainer"]
+visible = false
+script = ExtResource("1")
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "게임 설정"
+horizontal_alignment = 1
+
+[node name="FullscreenRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="FullscreenLabel" type="Label" parent="FullscreenRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "전체 화면"
+
+[node name="Fullscreen" type="CheckBox" parent="FullscreenRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "전체 화면"
+
+[node name="VolumeLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "사운드  100%"
+
+[node name="Volume" type="HSlider" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 100.0
+step = 1.0
+value = 100.0
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "뒤로"

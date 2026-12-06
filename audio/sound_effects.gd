@@ -14,6 +14,7 @@ const CLIPS := {
 	"reward": "res://audio/sfx/reward.wav",
 	"shotgun": "res://audio/sfx/shotgun.wav",
 	"sniper": "res://audio/sfx/sniper.wav",
+	"ui_click": "res://audio/sfx/ui_click.wav",
 }
 
 var _players: Dictionary[String, AudioStreamPlayer] = {}
@@ -28,6 +29,21 @@ func _ready() -> void:
 		_add_player(clip, stream, -9.0)
 		if clip in ["pistol", "machine_gun", "shotgun", "sniper", "reload_start", "reload_done"]:
 			_add_player("ally/" + clip, stream, -17.0)
+	get_tree().node_added.connect(_connect_button)
+
+
+func _connect_button(node: Node) -> void:
+	var button := node as BaseButton
+	if button == null:
+		return
+	var on_pressed := _play_button_click.bind(button)
+	if not button.pressed.is_connected(on_pressed):
+		button.pressed.connect(on_pressed)
+
+
+func _play_button_click(button: BaseButton) -> void:
+	if not button.has_meta("custom_press_sound"):
+		play("ui_click")
 
 
 func play(clip: String, ally := false, min_interval_ms := 0) -> void:
@@ -49,5 +65,7 @@ func _add_player(key: String, stream: AudioStream, volume: float) -> void:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = volume
+	if key == "ui_click":
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(player)
 	_players[key] = player

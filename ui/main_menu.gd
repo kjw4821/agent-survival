@@ -1,12 +1,14 @@
 extends Control
 
 const Progress = preload("res://combat/skill_progress.gd")
+const GameSettings = preload("res://ui/game_settings.gd")
 
 
 @onready var background: ColorRect = $Background
 
 
 func _ready() -> void:
+	GameSettings.restore()
 	background.draw.connect(_draw_grid)
 	background.resized.connect(background.queue_redraw)
 	var skills: Button = $Center/Content/Skills

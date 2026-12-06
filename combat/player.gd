@@ -19,6 +19,7 @@ var move_bounds := Rect2(16, 66, 928, 481)
 var aim := Vector2.RIGHT
 var body_color: Color = Lineup.UNIT_COLORS["machine_gun"]
 var hit_cooldown := 0.0
+var suppress_fire_until_release := false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -36,7 +37,10 @@ func _physics_process(delta: float) -> void:
 	if not cursor_direction.is_zero_approx():
 		aim = cursor_direction.normalized()
 	manual_fire_opportunity.emit()
-	if Input.is_action_pressed("fire") and weapon.try_fire(aim):
+	var firing := Input.is_action_pressed("fire")
+	if not firing:
+		suppress_fire_until_release = false
+	if firing and not suppress_fire_until_release and weapon.try_fire(aim):
 		manual_shot_fired.emit(aim)
 	queue_redraw()
 
@@ -45,6 +49,7 @@ func take_damage(amount: int) -> void:
 	if health <= 0 or hit_cooldown > 0.0:
 		return
 	health = maxi(0, health - amount)
+	SoundEffects.play("player_hit")
 	hit_cooldown = HIT_INTERVAL
 	if health == 0:
 		defeated.emit()

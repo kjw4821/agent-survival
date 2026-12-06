@@ -10,6 +10,8 @@ const PROJECTILE_SCENE := preload("res://combat/projectile.tscn")
 @export_range(0.01, 10.0, 0.01) var reload_duration := 1.5
 @export var ammo_ring_radius := 19.0
 
+var sound_id := "machine_gun"
+var ally_sound := false
 var projectiles: Node2D
 var cooldown := 0.0
 var damage_multiplier := 1.0
@@ -39,6 +41,7 @@ func _physics_process(delta: float) -> void:
 		if is_zero_approx(reload_remaining):
 			reload_remaining = 0.0
 			rounds_remaining = _magazine_capacity()
+			SoundEffects.play("reload_done", ally_sound)
 		queue_redraw()
 
 
@@ -50,6 +53,7 @@ func start_reload() -> void:
 	if reload_remaining > 0.0 or rounds_remaining >= _magazine_capacity():
 		return
 	reload_remaining = _reload_duration()
+	SoundEffects.play("reload_start", ally_sound)
 	queue_redraw()
 
 
@@ -64,6 +68,7 @@ func try_fire(direction: Vector2) -> bool:
 		_spawn_projectile(aim.rotated(spread))
 	cooldown = (stats.shot_interval if stats != null else shot_interval) * shot_interval_multiplier
 	rounds_remaining -= 1
+	SoundEffects.play(sound_id, ally_sound)
 	if rounds_remaining == 0:
 		start_reload()
 	queue_redraw()

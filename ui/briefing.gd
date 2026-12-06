@@ -78,6 +78,8 @@ func _ready() -> void:
 		$Center/Content/Deploy.grab_focus()
 		return
 
+	$Center/Content.add_theme_constant_override("separation", 10)
+	preview.custom_minimum_size.y = 112.0
 	roster = run.roster.duplicate()
 	roster.merge(Learning.unlocked_roster(), true)
 	selected = run.lineup.duplicate()
@@ -161,6 +163,7 @@ func _choose_reward(reward: RunState.Reward) -> void:
 		return
 	reward_selected = true
 	run.apply_reward(reward)
+	SoundEffects.play("reward")
 	primary_weapon.clear()
 	_fill_primary_weapons()
 	_refresh_reward_effects()

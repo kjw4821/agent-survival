@@ -42,8 +42,8 @@ var manual_fire_log: ManualFireLog
 @onready var level_label: Label = $HUD/Experience/Level
 @onready var experience_bar: ProgressBar = $HUD/Experience/Progress
 @onready var result: ColorRect = $HUD/Result
-@onready var summary: Label = $HUD/Result/Content/Summary
-@onready var back_to_briefing: Button = $HUD/Result/Content/BackToBriefing
+@onready var summary: Label = $HUD/Result/Center/Panel/Content/Summary
+@onready var back_to_briefing: Button = $HUD/Result/Center/Panel/Content/BackToBriefing
 
 var field_camera: Camera2D
 var elapsed := 0.0
@@ -74,6 +74,7 @@ func _ready() -> void:
 	player.manual_shot_fired.connect(_record_manual_shot)
 	player.defeated.connect(_finish.bind(false))
 	back_to_briefing.pressed.connect(_return_to_briefing)
+	$PauseMenu.leave_requested.connect(_leave_run)
 	_spawn_companions()
 	if run.stage == RunState.BOSS_STAGE:
 		boss = _add_enemy(EnemyBody.Kind.BOSS, player.position + BOSS_OFFSET)
@@ -346,17 +347,23 @@ func _count_kill() -> void:
 	if finished:
 		return
 	kills += 1
-	run.add_experience(1)
-	_update_experience_hud()
+	_award_experience(1)
 
 
 func _on_boss_defeated() -> void:
 	if finished:
 		return
 	kills += 1
-	run.add_experience(5)
-	_update_experience_hud()
+	_award_experience(5)
 	_finish(true)
+
+
+func _award_experience(amount: int) -> void:
+	var previous_level := run.level
+	run.add_experience(amount)
+	if run.level > previous_level:
+		SoundEffects.play("level_up")
+	_update_experience_hud()
 
 
 func _update_experience_hud() -> void:
@@ -376,10 +383,16 @@ func _update_hud() -> void:
 		timer_label.text = "남은 시간 %02d초" % maxi(0, ceili(stage_duration - elapsed))
 
 
-func _finish(survived: bool) -> void:
+func _leave_run() -> void:
+	_finish(false, true)
+
+
+func _finish(survived: bool, abandoned := false) -> void:
 	if finished:
 		return
 	finished = true
+	if not abandoned:
+		SoundEffects.play("clear" if survived else "defeat")
 	manual_fire_log.discard_pending()
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	enemies.process_mode = Node.PROCESS_MODE_DISABLED
@@ -398,7 +411,7 @@ func _finish(survived: bool) -> void:
 	run.max_health = player.max_health
 	run.elapsed += elapsed
 	run.kills += kills
-	var learning_messages := _learn_from_stage(survived)
+	_learn_from_stage(survived)
 	if not run_ended:
 		if _open_rest():
 			return
@@ -406,16 +419,9 @@ func _finish(survived: bool) -> void:
 		summary.text = "다음 출전 준비 화면을 열지 못했습니다."
 		back_to_briefing.grab_focus()
 		return
-	if survived:
-		summary.text = "전 막 클리어\n%d-%d · %.1f초 생존 · %d기 처치" % [run.act, run.stage, run.elapsed, run.kills]
-	else:
-		summary.text = "패배\n최종 : %d-%d" % [run.act, run.stage]
-	if gold_error == OK:
-		summary.text += "\n이번 전투 +%d G · 이번 회차 %d G" % [gold, run.earned_gold]
-	else:
-		summary.text += "\n골드 정산 저장 실패"
-	if not learning_messages.is_empty():
-		summary.text += "\n" + "\n".join(learning_messages)
+	var title := "종료" if abandoned else ("승리" if survived else "패배")
+	summary.text = "%s\n스테이지 : %d-%d\n레벨 : %d\n획득 골드 : %d G" % [
+		title, run.act, run.stage, run.level, run.earned_gold]
 	result.show()
 	back_to_briefing.grab_focus()
 
@@ -455,6 +461,7 @@ func _return_to_briefing() -> void:
 
 
 static func configure_primary_weapon(weapon, weapon_id: String, level: int, skills, attack: float) -> void:
+	weapon.sound_id = weapon_id
 	weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
 	var offense_upgrades := int(level >= 3) + int(level >= 6)
 	var reload_upgrades := int(level >= 2) + int(level >= 5)
@@ -470,5 +477,7 @@ static func configure_companion_weapon(weapon, weapon_id: String, synergy: Dicti
 	weapon.shot_interval_multiplier = synergy.get("shot_interval_multiplier", 1.0)
 	weapon.extra_rounds = synergy.get("extra_rounds", 0)
 	weapon.extra_hits = synergy.get("extra_hits", 0)
+	weapon.ally_sound = true
+	weapon.sound_id = weapon_id
 	weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
 	weapon.damage_multiplier = attack * (1.05 if "ally" in skills else 1.0)

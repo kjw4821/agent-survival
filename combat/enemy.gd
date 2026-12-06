@@ -91,6 +91,7 @@ func _physics_process(delta: float) -> void:
 			add_to_group("active_chargers")
 			heading = offset.normalized() if distance > 0.0 else Vector2.RIGHT
 			phase = Phase.WARN
+			SoundEffects.play("charge_warning", false, 450)
 			remaining = 0.6
 			queue_redraw()
 			return
@@ -132,6 +133,8 @@ func take_damage(amount: float) -> void:
 	if defense_remaining > 0.0:
 		amount = maxf(1.0, amount - GUARD_DAMAGE_REDUCTION)
 	health -= amount
+	if amount > 0.0:
+		SoundEffects.play("enemy_hit", false, 65)
 	if health <= 0.000001:
 		defeated.emit()
 		queue_free()

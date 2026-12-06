@@ -19,34 +19,6 @@ const UNIT_COLORS := {
 	"shotgun": Color("#ffa45e"),
 	"sniper": Color("#c6a2ff"),
 }
-const DEBUG_ROSTER := {
-	"test-1": "machine_gun",
-	"test-2": "machine_gun",
-	"test-3": "machine_gun",
-	"test-4": "pistol",
-	"test-5": "shotgun",
-	"test-6": "sniper",
-	"test-7": "pistol",
-	"test-8": "pistol",
-	"test-9": "shotgun",
-	"test-10": "shotgun",
-	"test-11": "sniper",
-	"test-12": "sniper",
-}
-const DEBUG_HABITS := {
-	"test-1": "근거리 경향",
-	"test-2": "균형형",
-	"test-3": "원거리 경향",
-	"test-4": "근거리 경향",
-	"test-5": "근거리 경향",
-	"test-6": "근거리 경향",
-	"test-7": "균형형",
-	"test-8": "원거리 경향",
-	"test-9": "균형형",
-	"test-10": "원거리 경향",
-	"test-11": "균형형",
-	"test-12": "원거리 경향",
-}
 
 
 static func weapon_range(weapon_id: String) -> float:

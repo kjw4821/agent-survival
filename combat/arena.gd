@@ -11,9 +11,6 @@ const EnemyBody = preload("res://combat/enemy.gd")
 const TestCompanion = preload("res://combat/test_companion.gd")
 const ENEMY_SCENE := preload("res://combat/enemy.tscn")
 const TEST_COMPANION_SCENE := preload("res://combat/test_companion.tscn")
-const DEBUG_MODEL_COMPANION_ID := "test-2"
-const DEBUG_MODEL_PATH := "res://data_models/machine_gun_fire_20261202.json"
-const DEBUG_TARGET_MODEL_PATH := "res://data_models/machine_gun_target_choice.json"
 const PRIMARY_WEAPON_IDS := {
 	RunState.PrimaryWeapon.MACHINE_GUN: "machine_gun",
 	RunState.PrimaryWeapon.PISTOL: "pistol",
@@ -209,18 +206,6 @@ func _spawn_companions() -> void:
 				companion.target_model = target
 			if companion.fire_model == null:
 				push_warning("Learned companion fire model unavailable: " + weapon_id)
-		elif OS.is_debug_build() and run.lineup[slot] == DEBUG_MODEL_COMPANION_ID and weapon_id == ManualFireLog.WEAPON_ID:
-			var model := ManualFireModel.new()
-			if model.load_model(DEBUG_MODEL_PATH, companion.targeting_range):
-				companion.fire_model = model
-			else:
-				push_warning("Unable to load the test companion fire model: " + DEBUG_MODEL_PATH)
-			if FileAccess.file_exists(DEBUG_TARGET_MODEL_PATH):
-				var target_model := TargetChoiceModel.new()
-				if target_model.load_model(DEBUG_TARGET_MODEL_PATH, companion.targeting_range):
-					companion.target_model = target_model
-				else:
-					push_warning("Unable to load the test companion target model: " + DEBUG_TARGET_MODEL_PATH)
 
 
 func _physics_process(delta: float) -> void:

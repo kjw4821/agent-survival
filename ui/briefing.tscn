@@ -180,23 +180,5 @@ layout_mode = 2
 custom_minimum_size = Vector2(250, 124)
 layout_mode = 2
 
-[node name="DebugStage" type="PanelContainer" parent="."]
-visible = false
-layout_mode = 0
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 148.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_synergy")
-
-[node name="Content" type="VBoxContainer" parent="DebugStage"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="DebugStage/Content"]
-layout_mode = 2
-text = "스테이지 디버그"
-
-[node name="Stage" type="OptionButton" parent="DebugStage/Content"]
-layout_mode = 2
-
 [connection signal="pressed" from="Center/Content/Deploy" to="." method="_deploy"]
 [connection signal="pressed" from="Center/Content/Back" to="." method="_back_to_menu"]

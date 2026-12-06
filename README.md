@@ -5,6 +5,16 @@
 편성한 동료는 플레이어 주위를 공전하며, 각자의 위치에서 표적과 발사 시점을 고릅니다.
 목표는 3막의 마지막 보스를 처치하는 것입니다.
 
+## 브라우저 데모
+
+제출용 ZIP을 풀고 `project.godot`이 있는 폴더에서 다음 명령을 실행합니다. Python 3가 설치되어 있으면 Godot 편집기를 설치하지 않고도 게임을 열 수 있습니다.
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+브라우저에서 [로컬 데모](http://127.0.0.1:8000/)를 열고 **게임 시작 → 출전**을 선택합니다. 첫 전투에서는 마우스로 조준하고 왼쪽 버튼을 눌러 사격합니다. 30초 동안 생존하면 보상 카드와 다음 전투 편성을 확인할 수 있습니다.
+
 ## 실행과 조작
 
 1. Godot 4.7에서 `project.godot`을 열고 F5로 게임을 실행합니다.
@@ -121,3 +131,16 @@ Godot의 **프로젝트 → 내보내기**에서 Web 또는 Windows Desktop 프�
 | [tools/](tools/) | 플레이 로그를 분석하고 발사·표적 선택 모델을 학습하는 Python 도구 |
 | [WEAPON_LEARNING.md](WEAPON_LEARNING.md) | 무기별 기록 형식, 모델 학습 절차와 검증 방법 |
 | [ENEMIES.md](ENEMIES.md) | 적별 능력치, 행동과 등장 구성 |
+
+## 개발 환경과 참고 자료
+
+| 도구·자료 | 프로젝트에서 사용한 곳 |
+|---|---|
+| [Godot Engine](https://godotengine.org/) · [엔진 라이선스와 제3자 고지](https://godotengine.org/license/) | GDScript 전투·UI·게임 내 모델 학습, Web 및 Windows 내보내기 |
+| [scikit-learn](https://scikit-learn.org/stable/) · [라이선스](https://github.com/scikit-learn/scikit-learn/blob/main/COPYING) | 오프라인 실험 도구 `tools/train_manual_fire.py`의 입력 표준화, 로지스틱 회귀 및 검증 지표 계산 |
+
+게임 내 학습은 GDScript로 실행합니다. Python과 scikit-learn은 오프라인 발사 모델을 학습할 때 사용하며, 자세한 실행 예시는 [학습 문서](WEAPON_LEARNING.md)에 있습니다.
+
+## 라이선스
+
+이 프로젝트의 소스코드와 자체 제작 리소스는 [MIT 라이선스](LICENSE)로 공개합니다. Godot과 scikit-learn에는 위 표의 각 라이선스가 적용됩니다.

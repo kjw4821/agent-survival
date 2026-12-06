@@ -3,6 +3,7 @@ extends Control
 const Learning = preload("res://combat/companion_learning.gd")
 const RunState = preload("res://combat/run_state.gd")
 const Lineup = preload("res://combat/companion_lineup.gd")
+const Weapon = preload("res://combat/weapon.gd")
 const Arena = preload("res://combat/arena.gd")
 const ARENA_SCENE := preload("res://combat/arena.tscn")
 const TILE_SIZE := Vector2(174, 40)
@@ -14,6 +15,12 @@ const RESERVE_WEAPON_ORDER := ["pistol", "machine_gun", "shotgun", "sniper"]
 @onready var synergy_panel: PanelContainer = $Synergy
 @onready var effects_panel: PanelContainer = $Effects
 @onready var deploy_button: Button = $Center/Content/Deploy
+var preview_aim_angle := -PI / 6
+var preview_weapons: Array[Weapon] = []
+var preview_loadout: Array[String] = []
+var preview_projectiles := Node2D.new()
+var preview_firing := false
+
 @onready var preview: Control = $Center/Content/Preview
 @onready var primary_weapon: OptionButton = $Center/Content/WeaponRow/PrimaryWeapon
 
@@ -44,6 +51,8 @@ func _ready() -> void:
 	synergy_panel.resized.connect(_position_synergy_panel)
 	effects_panel.resized.connect(_position_synergy_panel)
 	_position_synergy_panel.call_deferred()
+	add_child(preview_projectiles)
+	move_child(preview_projectiles, $Center.get_index())
 	preview.draw.connect(_draw_preview)
 	primary_weapon.item_selected.connect(func(_index: int) -> void: preview.queue_redraw())
 	_fill_primary_weapons()
@@ -322,20 +331,100 @@ func _refresh_lineup() -> void:
 	preview.queue_redraw()
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		preview_firing = false
+		if event.pressed and preview.is_visible_in_tree():
+			var hovered := get_viewport().gui_get_hovered_control()
+			if hovered is BaseButton:
+				return
+			preview_firing = true
+			_update_preview_weapons()
+			_fire_preview()
+	elif event.is_action_pressed("reload") and preview.is_visible_in_tree():
+		for weapon in preview_weapons:
+			weapon.start_reload()
+
+
+func _physics_process(_delta: float) -> void:
+	if not preview.is_visible_in_tree():
+		preview_firing = false
+		return
+	_update_preview_weapons()
+	if preview_firing and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_fire_preview()
+
+
+func _update_preview_weapons() -> void:
+	var primary := primary_weapon.get_selected_id()
+	var primary_id: String = Arena.PRIMARY_WEAPON_IDS.get(primary, "machine_gun")
+	var loadout: Array[String] = [primary_id]
+	for companion_id in selected:
+		loadout.append(roster[companion_id])
+	if loadout != preview_loadout:
+		for weapon in preview_weapons:
+			weapon.queue_free()
+		preview_weapons.clear()
+		preview_loadout = loadout
+		var skills := run.skills if run != null else starting_skills
+		var attack := run.attack_multiplier if run != null else 1.0
+		var level := run.level_for_weapon(primary) if run != null else 1
+		var synergies := Lineup.active_synergies(roster, selected)
+		for slot in loadout.size():
+			var weapon := Weapon.new()
+			var weapon_id := loadout[slot]
+			weapon.projectiles = preview_projectiles
+			weapon.ammo_ring_radius = 19.0 if slot == 0 else 13.0
+			if slot == 0:
+				Arena.configure_primary_weapon(weapon, weapon_id, level, skills, attack)
+			else:
+				Arena.configure_companion_weapon(weapon, weapon_id, synergies.get(weapon_id, {}), skills, attack)
+			preview.add_child(weapon)
+			preview_weapons.append(weapon)
+	var center := preview.size * 0.5
+	preview_weapons[0].position = center
+	for index in selected.size():
+		preview_weapons[index + 1].position = _preview_slot_position(center, index)
+
+
+func _fire_preview() -> void:
+	var pointer := preview.get_global_mouse_position()
+	for weapon in preview_weapons:
+		weapon.try_fire(pointer - weapon.global_position)
+
+
+func _preview_slot_position(center: Vector2, index: int) -> Vector2:
+	var angle := deg_to_rad(Lineup.slot_angle_degrees(index, selected.size()))
+	return center + Vector2.from_angle(angle) * 39.0
+
+
+func _process(delta: float) -> void:
+	if not preview.is_visible_in_tree():
+		return
+	var to_pointer := preview.get_local_mouse_position() - preview.size * 0.5
+	if to_pointer.length_squared() > 1.0:
+		preview_aim_angle = lerp_angle(preview_aim_angle, to_pointer.angle(), 1.0 - exp(-18.0 * delta))
+	preview.queue_redraw()
+
+
 func _draw_preview() -> void:
 	var center := preview.size / 2.0
 	var radius := 39.0
 	preview.draw_arc(center, radius, 0.0, TAU, 48, Color("#526579"), 1.0, true)
 	var primary_id: String = Arena.PRIMARY_WEAPON_IDS.get(primary_weapon.get_selected_id(), "machine_gun")
-	preview.draw_circle(center, 9.0, Lineup.UNIT_COLORS[primary_id], true, -1.0, true)
-	preview.draw_circle(center, 8.0, Color.WHITE, false, 2.0, true)
-	var font := get_theme_default_font()
+	var aim := Vector2.from_angle(preview_aim_angle)
+	preview.draw_line(center, center + aim * 25.0, Color("#d8fff9"), 7.0, true)
+	preview.draw_circle(center, 15.0, Lineup.UNIT_COLORS[primary_id], true, -1.0, true)
+	preview.draw_circle(center, 14.0, Color.WHITE, false, 2.0, true)
+	preview.draw_circle(center, 6.0, Color("#284a59"), true, -1.0, true)
+	var pointer := preview.get_local_mouse_position()
 	for index in selected.size():
-		var angle := deg_to_rad(Lineup.slot_angle_degrees(index, selected.size()))
-		var point := center + Vector2.from_angle(angle) * radius
+		var point := _preview_slot_position(center, index)
+		var companion_aim := point.direction_to(pointer)
 		var weapon_id: String = roster[selected[index]]
-		preview.draw_circle(point, 10.0, Lineup.UNIT_COLORS[weapon_id], true, -1.0, true)
-		preview.draw_string(font, point + Vector2(-4, 5), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#101c28"))
+		preview.draw_line(point, point + companion_aim * 19.0, Color("#ffe1a4"), 4.0, true)
+		preview.draw_circle(point, 11.0, Lineup.UNIT_COLORS[weapon_id], true, -1.0, true)
+		preview.draw_circle(point, 5.0, Color("#624422"), true, -1.0, true)
 
 
 func _deploy() -> void:

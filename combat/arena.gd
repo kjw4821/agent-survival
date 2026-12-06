@@ -66,14 +66,8 @@ func _ready() -> void:
 		player.health = player.max_health
 	player.speed *= run.move_speed_multiplier
 	var primary_weapon_id: String = PRIMARY_WEAPON_IDS.get(run.primary_weapon, "machine_gun")
-	player.weapon.stats = Lineup.WEAPONS[primary_weapon_id]["stats"]
 	player.body_color = Lineup.UNIT_COLORS[primary_weapon_id]
-	var offense_upgrades := run.weapon_offense_upgrades()
-	player.weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * run.weapon_reload_upgrades()
-	player.weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
-	player.weapon.reload_time_multiplier = 0.95 if "reload" in run.skills else 1.0
-	player.weapon.damage_multiplier = run.attack_multiplier * (1.05 if "damage" in run.skills else 1.0)
-	player.weapon.damage_multiplier *= pow(1.0 + RunState.WEAPON_DAMAGE_BONUS, offense_upgrades)
+	configure_primary_weapon(player.weapon, primary_weapon_id, run.weapon_level, run.skills, run.attack_multiplier)
 	player.weapon.projectiles = $Projectiles
 	manual_fire_log = run.fire_log_for_weapon(primary_weapon_id, Lineup.weapon_range(primary_weapon_id))
 	player.manual_fire_opportunity.connect(_observe_manual_fire)
@@ -179,16 +173,10 @@ func _spawn_companions() -> void:
 		companion.body_color = Lineup.UNIT_COLORS[weapon_id]
 		companion.enemies = enemies
 		player.add_child(companion)
-		var synergy: Dictionary = synergies.get(weapon_id, {})
-		companion.weapon.reload_time_multiplier = synergy.get("reload_time_multiplier", 1.0)
-		companion.weapon.shot_interval_multiplier = synergy.get("shot_interval_multiplier", 1.0)
-		companion.weapon.extra_rounds = synergy.get("extra_rounds", 0)
-		companion.weapon.extra_hits = synergy.get("extra_hits", 0)
-		companion.weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
+		configure_companion_weapon(companion.weapon, weapon_id, synergies.get(weapon_id, {}), run.skills, run.attack_multiplier)
 		if companion.weapon.stats != null and companion.weapon.stats.range_px > 0.0:
 			companion.targeting_range = companion.weapon.stats.range_px
 		companion.weapon.projectiles = $Projectiles
-		companion.weapon.damage_multiplier = run.attack_multiplier * (1.05 if "ally" in run.skills else 1.0)
 		if run.lineup[slot] == Learning.companion_id(weapon_id):
 			var snapshot: Dictionary = run.slot_models[slot] if slot < run.slot_models.size() else {}
 			var fire := ManualFireModel.new()
@@ -464,3 +452,23 @@ func _open_rest() -> bool:
 
 func _return_to_briefing() -> void:
 	get_tree().change_scene_to_file("res://ui/briefing.tscn")
+
+
+static func configure_primary_weapon(weapon, weapon_id: String, level: int, skills, attack: float) -> void:
+	weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
+	var offense_upgrades := int(level >= 3) + int(level >= 6)
+	var reload_upgrades := int(level >= 2) + int(level >= 5)
+	weapon.reload_time_reduction = RunState.WEAPON_RELOAD_REDUCTION * reload_upgrades
+	weapon.shot_interval_multiplier = pow(1.0 - RunState.WEAPON_INTERVAL_REDUCTION, offense_upgrades)
+	weapon.reload_time_multiplier = 0.95 if "reload" in skills else 1.0
+	weapon.damage_multiplier = attack * (1.05 if "damage" in skills else 1.0)
+	weapon.damage_multiplier *= pow(1.0 + RunState.WEAPON_DAMAGE_BONUS, offense_upgrades)
+
+
+static func configure_companion_weapon(weapon, weapon_id: String, synergy: Dictionary, skills, attack: float) -> void:
+	weapon.reload_time_multiplier = synergy.get("reload_time_multiplier", 1.0)
+	weapon.shot_interval_multiplier = synergy.get("shot_interval_multiplier", 1.0)
+	weapon.extra_rounds = synergy.get("extra_rounds", 0)
+	weapon.extra_hits = synergy.get("extra_hits", 0)
+	weapon.stats = Lineup.WEAPONS[weapon_id]["stats"]
+	weapon.damage_multiplier = attack * (1.05 if "ally" in skills else 1.0)

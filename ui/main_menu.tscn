@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="1"]
+
+[ext_resource type="Script" path="res://ui/menu_orbit.gd" id="2"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -19,23 +21,39 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0.063, 0.11, 0.157, 1)
 
+[node name="Orbit" type="Control" parent="."]
+anchor_left = 0.46
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2")
+
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
-anchor_right = 1.0
+anchor_right = 0.48
 anchor_bottom = 1.0
 
 [node name="Content" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(320, 0)
+custom_minimum_size = Vector2(275, 0)
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 5
 
 [node name="Title" type="Label" parent="Center/Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.73, 0.89, 0.94, 1)
-theme_override_font_sizes/font_size = 38
-text = "Agent Survival"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 54
+text = "AGENT"
+horizontal_alignment = 0
+
+[node name="Subtitle" type="Label" parent="Center/Content"]
+theme_override_colors/font_color = Color(0.333, 0.851, 0.729, 1)
+theme_override_font_sizes/font_size = 54
+text = "SURVIVAL"
+
+[node name="Gap" type="Control" parent="Center/Content"]
+custom_minimum_size = Vector2(0, 8)
+mouse_filter = 2
 
 [node name="NewGame" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(0, 48)
